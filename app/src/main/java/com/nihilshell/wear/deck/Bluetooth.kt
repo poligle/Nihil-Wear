@@ -47,6 +47,9 @@ object Bluetooth {
     @Volatile
     private var missed = 0L
 
+    @Volatile
+    private var misses = 0
+
     private val looking = Any()
     private val clock = Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "nihil-bluetooth").apply { isDaemon = true } }
 
@@ -58,30 +61,39 @@ object Bluetooth {
         return ble.optInt("psm", 0).takeIf { it in 0x80..0xFF && ble.optString("uuid") == Ble.uuid(pin).toString() }
     }
 
-    /** A channel to the computer with TLS on it, the pin checked; null when Bluetooth is off, not allowed, or the computer isn't near. */
+    /**
+     * A channel to the computer with TLS on it, the pin checked; null when Bluetooth is off, not
+     * allowed, or the computer isn't near. Once it has missed twice in a row, only a [look] looks again.
+     */
     @SuppressLint("MissingPermission")
-    fun open(context: Context, pin: String, psm: Int): TlsPipe? {
-        if (!allowed(context) || SystemClock.elapsedRealtime() - missed < AGAIN) return null
+    fun open(context: Context, pin: String, psm: Int, look: Boolean = true): TlsPipe? {
+        if (!allowed(context) || SystemClock.elapsedRealtime() - missed < AGAIN || (!look && misses >= 2)) return null
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
         if (!adapter.isEnabled) return null
         val uuid = Ble.uuid(pin)
         val known = seen?.takeIf { it.uuid == uuid }?.device
         val socket = known?.let { channel(it, psm) } ?: find(adapter, uuid)?.let { channel(it, psm) }
-        if (socket == null) {
-            missed = SystemClock.elapsedRealtime()
-            return null
-        }
+        if (socket == null) return miss()
         val engine = Link.tls(pin).createSSLEngine(HOST, 443).apply { useClientMode = true }
         val pipe = TlsPipe(engine, socket.inputStream, socket.outputStream) { socket.close() }
+        // Before the pin is checked the other side is anyone: it has HANDSHAKE in all, however it drips.
+        val stop = clock.schedule({ pipe.close() }, HANDSHAKE, TimeUnit.MILLISECONDS)
         return try {
-            pipe.idle(HANDSHAKE)
             pipe.handshake()
+            misses = 0
             pipe
         } catch (e: Exception) {
             pipe.close()
-            missed = SystemClock.elapsedRealtime()
-            null
+            miss()
+        } finally {
+            stop.cancel(false)
         }
+    }
+
+    private fun miss(): TlsPipe? {
+        missed = SystemClock.elapsedRealtime()
+        misses++
+        return null
     }
 
     /** Looks for the computer's advertisement, one look at a time: Android allows an app only a few a minute. */

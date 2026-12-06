@@ -7,7 +7,7 @@
     <string name="probe_unpaired">Sin emparejar. En el ordenador: tools/watch invite</string>
     <string name="probe_pairing">Emparejando con %1$s…</string>
     <string name="probe_pair_wrong">%1$s no ha aceptado el código: vuelve a invitar al reloj.</string>
-    <string name="probe_pair_expired">El código ha caducado: vuelve a invitar al reloj.</string>
+    <string name="probe_pair_declined">%1$s no lo ha permitido: vuelve a invitar al reloj.</string>
     <string name="probe_pair_wait">Demasiados intentos: espera un minuto.</string>
     <string name="probe_pair_unreachable">%1$s no responde, ni por Bluetooth ni por Wi-Fi.</string>
 

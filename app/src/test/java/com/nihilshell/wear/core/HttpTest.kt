@@ -73,4 +73,45 @@ class HttpTest {
     fun refusesAnEnormousBody() {
         Http.read(ByteArrayInputStream("HTTP/1.1 200 OK\r\nContent-Length: 999999999\r\n\r\n".toByteArray()))
     }
+
+    @Test(expected = Http.Unanswered::class)
+    fun tellsAConnectionLetGoBeforeAnswering() {
+        Http.read(ByteArrayInputStream(ByteArray(0)))
+    }
+
+    @Test
+    fun aCutAnswerIsNoUnansweredOne() {
+        val error = runCatching { Http.read(ByteArrayInputStream("HTTP/1.1 200".toByteArray())) }.exceptionOrNull()
+        assertTrue(error is IOException && error !is Http.Unanswered)
+    }
+
+    @Test
+    fun refusesAChunkedBody() {
+        val stream = ByteArrayInputStream("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n".toByteArray())
+        assertFails { Http.read(stream) }
+    }
+
+    @Test
+    fun refusesALengthThatIsntOne() {
+        for (length in listOf("12abc", "-1", "", "+5", "99999999999")) {
+            assertFails { Http.read(ByteArrayInputStream("HTTP/1.1 200 OK\r\nContent-Length: $length\r\n\r\n{}".toByteArray())) }
+        }
+    }
+
+    @Test
+    fun refusesTwoLengths() {
+        assertFails { Http.read(ByteArrayInputStream("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 0\r\n\r\n{}".toByteArray())) }
+        assertEquals("{}", Http.read(ByteArrayInputStream("HTTP/1.1 200 OK\r\nContent-Length: 2\r\ncontent-length: 2\r\n\r\n{}".toByteArray())).text)
+    }
+
+    @Test
+    fun aBodyNeedsItsLength() {
+        assertFails { Http.read(ByteArrayInputStream("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}".toByteArray())) }
+        assertEquals(0, Http.read(ByteArrayInputStream("HTTP/1.1 204 No Content\r\n\r\n".toByteArray())).body.size)
+    }
+
+    private fun assertFails(block: () -> Unit) {
+        val error = runCatching(block).exceptionOrNull()
+        assertTrue("expected an IOException, got $error", error is IOException && error !is Http.Unanswered)
+    }
 }

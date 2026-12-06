@@ -14,6 +14,9 @@ object Http {
         val text: String get() = String(body, Charsets.UTF_8)
     }
 
+    /** The connection ended before a byte of the answer: the other side had let it go. */
+    class Unanswered : IOException("closed before answering")
+
     /** A request's bytes: its head and, when there is one, its JSON body. */
     fun request(method: String, path: String, host: String, port: Int, token: String? = null, body: String? = null): ByteArray {
         val content = body?.toByteArray(Charsets.UTF_8)
@@ -31,14 +34,17 @@ object Http {
     /**
      * One response from [input]: its head a byte at a time, then exactly its
      * Content-Length, so the next response on the same connection starts
-     * where this one ends.
+     * where this one ends. Without a length to trust it is an error, never an
+     * empty body.
      */
     fun read(input: InputStream, limit: Int = 65536): Response {
         val lines = ArrayList<String>()
         val line = StringBuilder()
+        var started = false
         while (true) {
             val c = input.read()
-            if (c < 0) throw IOException("closed")
+            if (c < 0) throw if (started) IOException("closed") else Unanswered()
+            started = true
             if (c == '\n'.code) {
                 val text = line.toString().trimEnd('\r')
                 line.setLength(0)
@@ -56,10 +62,19 @@ object Http {
         val headers = HashMap<String, String>()
         for (header in lines.drop(1)) {
             val colon = header.indexOf(':')
-            if (colon > 0) headers[header.substring(0, colon).trim().lowercase()] = header.substring(colon + 1).trim()
+            if (colon <= 0) continue
+            val name = header.substring(0, colon).trim().lowercase()
+            val value = header.substring(colon + 1).trim()
+            if (name == "content-length" && headers[name].let { it != null && it != value }) throw IOException("two lengths")
+            headers[name] = value
         }
-        val length = headers["content-length"]?.toIntOrNull() ?: 0
-        if (length < 0 || length > limit) throw IOException("body too long")
+        if ("transfer-encoding" in headers) throw IOException("chunked")
+        val length = when {
+            "content-length" in headers -> headers.getValue("content-length").let { if (it.all(Char::isDigit)) it.toIntOrNull() else null } ?: throw IOException("bad length")
+            status in 100..199 || status == 204 || status == 304 -> 0
+            else -> throw IOException("no length")
+        }
+        if (length > limit) throw IOException("body too long")
         val body = ByteArray(length)
         var read = 0
         while (read < length) {

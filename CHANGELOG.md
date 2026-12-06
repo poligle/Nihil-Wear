@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- The deck asks for the computer's state one request at a time, the next once this one is
+  answered, and lets go of a tap that waited too long behind it: away from the computer, a turn
+  of the bezel no longer arrives in a burst when it comes back. Once the deck closes nothing
+  more goes out. A key whose answer was lost isn't sent again, so caffeine and night light
+  don't undo themselves; only a request that never reached the computer is.
+- Away from the computer, the deck looks for it over Bluetooth LE twice, then again only when a
+  key or the bezel asks.
+- A TLS handshake has 9 s in all, over a network or Bluetooth, however slowly the other side
+  answers: before the pin is checked it could be anyone.
+- An answer without a length to trust, or in chunks, is an error, never an empty body.
+- When the computer doesn't allow the pairing, the watch says so, instead of that it doesn't
+  answer.
 - The deck straight to the computer over Bluetooth LE, when the default network doesn't reach
   it and before asking for Wi-Fi: found by the UUID its pin makes, a channel to it (L2CAP) on
   the PSM its invitation or its state gives, with the same TLS, pinned the same, and the same

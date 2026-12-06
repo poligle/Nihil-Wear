@@ -13,7 +13,8 @@ Straight to the computer, there is nothing to pair in the watch's Bluetooth sett
 found by the UUID its pin makes, and its LE channel (the PSM in its invitation, or in its
 answers) carries the same TLS, checked by the same pin, and the same requests. The watch asks
 once for nearby devices, the first time the deck opens with a computer that is on Bluetooth.
-The network test doesn't measure that way yet.
+When the computer isn't near, the deck looks for it twice, then again only when a key or the
+bezel asks. The network test doesn't measure that way yet.
 
 ## How the computer reaches the watch
 

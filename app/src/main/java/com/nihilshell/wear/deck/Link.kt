@@ -14,6 +14,9 @@ import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
@@ -56,7 +59,13 @@ class Link(private val network: Network, private val port: Int, private val pin:
             val host = address.hostAddress ?: throw IOException("no address")
             val socket = tls.socketFactory.createSocket(plain, host, port, true) as SSLSocket
             socket.soTimeout = READ_TIMEOUT
-            socket.startHandshake()
+            // Before the pin is checked the other side is anyone: it has HANDSHAKE in all, however it drips.
+            val stop = CLOCK.schedule({ runCatching { plain.close() } }, HANDSHAKE, TimeUnit.MILLISECONDS)
+            try {
+                socket.startHandshake()
+            } finally {
+                stop.cancel(false)
+            }
             return Open(socket, host, millis(start, connected), millis(connected, System.nanoTime()))
         } catch (e: Exception) {
             runCatching { plain.close() }
@@ -65,11 +74,15 @@ class Link(private val network: Network, private val port: Int, private val pin:
     }
 
     fun ask(open: Open, method: String, path: String, token: String? = null, body: String? = null): Http.Response {
+        send(open, method, path, token, body)
+        return Http.read(open.socket.inputStream)
+    }
+
+    fun send(open: Open, method: String, path: String, token: String? = null, body: String? = null) {
         open.socket.outputStream.apply {
             write(Http.request(method, path, open.host, port, token, body))
             flush()
         }
-        return Http.read(open.socket.inputStream)
     }
 
     /** Trusts one public key: the pin's (SHA-256 of its SubjectPublicKeyInfo, base64url). */
@@ -88,6 +101,10 @@ class Link(private val network: Network, private val port: Int, private val pin:
     companion object {
         const val CONNECT_TIMEOUT = 2500
         const val READ_TIMEOUT = 9000
+        const val HANDSHAKE = 9000L
+
+        /** Closes what takes too long: a handshake past its time. */
+        val CLOCK: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "nihil-deadline").apply { isDaemon = true } }
 
         fun millis(from: Long, to: Long): Long = (to - from + 500_000) / 1_000_000
 

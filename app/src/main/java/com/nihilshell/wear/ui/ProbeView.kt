@@ -270,7 +270,7 @@ class ProbeView(context: Context) : View(context) {
             now.state == "failed" -> context.getString(
                 when (now.pairing) {
                     "wrong" -> R.string.probe_pair_wrong
-                    "closed", "expired" -> R.string.probe_pair_expired
+                    "declined" -> R.string.probe_pair_declined
                     "wait" -> R.string.probe_pair_wait
                     else -> R.string.probe_pair_unreachable
                 },

@@ -86,7 +86,7 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
         return outcome == "paired"
     }
 
-    /** "paired", or why not: wrong, closed, expired, wait (docs/deck.md, Errors) or unreachable. */
+    /** "paired", or why not: wrong, declined, wait (docs/deck.md, Errors) or unreachable. */
     private fun pairOver(network: Network, invitation: Invitation, addresses: List<InetAddress>): String {
         val link = Link(network, invitation.port, invitation.pin)
         for (address in addresses) {

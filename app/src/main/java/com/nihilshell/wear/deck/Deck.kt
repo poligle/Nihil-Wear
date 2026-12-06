@@ -8,6 +8,7 @@ import com.nihilshell.wear.core.TlsPipe
 import org.json.JSONObject
 import java.io.Closeable
 import java.io.IOException
+import java.io.InputStream
 import java.net.InetAddress
 
 /**
@@ -22,22 +23,30 @@ import java.net.InetAddress
 class Deck(private val context: Context, val computer: Computer, private val token: String) : Closeable {
     class Reply(val status: Int, val json: JSONObject?)
 
+    /** The request never got to the computer: the connection failed as it went. */
+    private class Unsent(cause: IOException) : IOException(cause)
+
     /** A connection open to the computer, over a network or Bluetooth. */
     private interface Line : Closeable {
-        fun ask(method: String, path: String, token: String, body: String?): Http.Response
+        val input: InputStream
+
+        fun send(method: String, path: String, token: String, body: String?)
     }
 
     private class Net(private val way: Link, private val open: Link.Open) : Line {
-        override fun ask(method: String, path: String, token: String, body: String?) = way.ask(open, method, path, token, body)
+        override val input: InputStream get() = open.socket.inputStream
+
+        override fun send(method: String, path: String, token: String, body: String?) = way.send(open, method, path, token, body)
 
         override fun close() = open.close()
     }
 
     private class Air(private val pipe: TlsPipe, private val port: Int) : Line {
-        override fun ask(method: String, path: String, token: String, body: String?): Http.Response {
+        override val input: InputStream get() = pipe.input
+
+        override fun send(method: String, path: String, token: String, body: String?) {
             pipe.output.write(Http.request(method, path, Bluetooth.HOST, port, token, body))
             pipe.output.flush()
-            return Http.read(pipe.input)
         }
 
         override fun close() = pipe.close()
@@ -49,27 +58,40 @@ class Deck(private val context: Context, val computer: Computer, private val tok
     private var line: Line? = null
     private var wifi: Wifi? = null
     private var overBluetooth = false
+    private var closed = false
 
+    /**
+     * One request. On a kept connection that fails, once more on a new one,
+     * but a POST only when it never reached the computer: done twice, a toggle
+     * undoes itself. [polled]: not a tap, so Bluetooth isn't looked for again
+     * once it has missed twice.
+     */
     @Synchronized
-    fun call(method: String, path: String, body: JSONObject? = null): Reply {
+    fun call(method: String, path: String, body: JSONObject? = null, polled: Boolean = false): Reply {
+        if (closed) throw IOException("closed")
         val reused = line != null
         try {
-            return ask(method, path, body)
+            return ask(method, path, body, polled)
         } catch (e: Exception) {
             drop()
-            // A connection the computer closed while it waited: once more, on a new one.
-            if (!reused) throw e
+            if (!reused || !(method == "GET" || e is Unsent || e is Http.Unanswered)) throw e
         }
         return try {
-            ask(method, path, body)
+            ask(method, path, body, polled)
         } catch (e: Exception) {
             drop()
             throw e
         }
     }
 
-    private fun ask(method: String, path: String, body: JSONObject?): Reply {
-        val response = connect().ask(method, path, token, body?.toString())
+    private fun ask(method: String, path: String, body: JSONObject?, polled: Boolean): Reply {
+        val line = connect(polled)
+        try {
+            line.send(method, path, token, body?.toString())
+        } catch (e: IOException) {
+            throw Unsent(e)
+        }
+        val response = Http.read(line.input)
         if (response.headers["connection"].equals("close", ignoreCase = true)) drop()
         return Reply(response.status, runCatching { JSONObject(response.text) }.getOrNull())
     }
@@ -78,9 +100,9 @@ class Deck(private val context: Context, val computer: Computer, private val tok
      * The connection: the one open, or a new one over the way that answered
      * before, the default network, Bluetooth, or Wi-Fi.
      */
-    private fun connect(): Line {
+    private fun connect(polled: Boolean): Line {
         line?.let { return it }
-        if (overBluetooth) air()?.let { return it }
+        if (overBluetooth) air(polled)?.let { return it }
         val known = link
         if (known != null) reach(known)?.let { return it }
         connectivity.activeNetwork?.let { network ->
@@ -91,7 +113,7 @@ class Deck(private val context: Context, val computer: Computer, private val tok
             }
         }
         if (!overBluetooth) {
-            air()?.let {
+            air(polled)?.let {
                 overBluetooth = true
                 return it
             }
@@ -119,9 +141,9 @@ class Deck(private val context: Context, val computer: Computer, private val tok
     }
 
     /** A channel straight to the computer, when it said it is on Bluetooth; let go when nothing goes for a while. */
-    private fun air(): Line? {
+    private fun air(polled: Boolean): Line? {
         val psm = computer.psm ?: return null
-        val pipe = Bluetooth.open(context, computer.pin, psm) ?: return null
+        val pipe = Bluetooth.open(context, computer.pin, psm, look = !polled) ?: return null
         pipe.idle(Link.READ_TIMEOUT.toLong())
         return Air(pipe, computer.port).also { line = it }
     }
@@ -134,9 +156,10 @@ class Deck(private val context: Context, val computer: Computer, private val tok
         line = null
     }
 
-    /** The connection goes, and the Wi-Fi asked for with it; the next request finds its way again. */
+    /** The connection goes, and the Wi-Fi asked for with it; nothing more goes out. */
     @Synchronized
     override fun close() {
+        closed = true
         drop()
         link = null
         overBluetooth = false
