@@ -3,15 +3,10 @@ package com.nihilshell.wear.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PathMeasure
-import android.graphics.RectF
 import android.os.SystemClock
 import android.view.View
 import com.nihilshell.wear.system.Glyph
-import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.sin
 
 /**
  * The light on the edge, drawn: a run of LEDs on the face's sixty, round the
@@ -35,26 +30,7 @@ class HaloView(context: Context) : View(context) {
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        val size = min(w, h).toFloat()
-        val inset = size * 0.03f
-        leds = FloatArray(LEDS * 2)
-        if (round) {
-            val radius = size / 2f - inset
-            for (i in 0 until LEDS) {
-                val angle = -Math.PI / 2 + 2 * Math.PI * i / LEDS
-                leds[2 * i] = (w / 2f + radius * cos(angle)).toFloat()
-                leds[2 * i + 1] = (h / 2f + radius * sin(angle)).toFloat()
-            }
-        } else {
-            val path = Path().apply { addRoundRect(RectF(inset, inset, w - inset, h - inset), size * 0.12f, size * 0.12f, Path.Direction.CW) }
-            val measure = PathMeasure(path, true)
-            val point = FloatArray(2)
-            for (i in 0 until LEDS) {
-                measure.getPosTan(measure.length * i / LEDS, point, null)
-                leds[2 * i] = point[0]
-                leds[2 * i + 1] = point[1]
-            }
-        }
+        leds = Edge.leds(w, h, round)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -110,7 +86,7 @@ class HaloView(context: Context) : View(context) {
     }
 
     companion object {
-        private const val LEDS = 60
+        private const val LEDS = Edge.LEDS
         private const val RUN = 8
         private const val SWEEP = 1100L
         private const val RISE = 1500L

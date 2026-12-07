@@ -8,10 +8,10 @@
     <string name="probe_again">Tap to measure again</string>
     <string name="probe_unpaired">Not paired</string>
     <string name="probe_pairing">Pairing with %1$s…</string>
-    <string name="probe_pair_wrong">%1$s didn’t take the code: invite the watch again.</string>
-    <string name="probe_pair_declined">%1$s didn’t allow it: invite the watch again.</string>
-    <string name="probe_pair_wait">Too many tries: wait a minute.</string>
-    <string name="probe_pair_unreachable">%1$s doesn’t answer, on Bluetooth or on Wi-Fi.</string>
+    <string name="probe_pair_wrong">%1$s didn’t take the code: invite the watch again</string>
+    <string name="probe_pair_declined">%1$s didn’t allow it: invite the watch again</string>
+    <string name="probe_pair_wait">Too many tries: wait a minute</string>
+    <string name="probe_pair_unreachable">%1$s doesn’t answer, on Bluetooth or on Wi-Fi</string>
 
     <!-- The ways to the computer -->
     <string name="net_default">Default network</string>
@@ -23,8 +23,8 @@
     <string name="net_none">No network</string>
     <string name="mdns" translatable="false">mDNS</string>
     <string name="unit_ms" translatable="false">ms</string>
-    <string name="detail_warm">then %1$d ms</string>
-    <string name="detail_wifi">up in %1$s s, then %2$d ms</string>
+    <string name="detail_warm">Then %1$d ms</string>
+    <string name="detail_wifi">Up in %1$s s, then %2$d ms</string>
 
     <!-- What went wrong -->
     <string name="error_timeout">No answer in time</string>
@@ -51,6 +51,7 @@
     <!-- The deck -->
     <string name="deck_nothing">Nothing plays</string>
     <string name="deck_muted">Muted</string>
+    <string name="deck_volume_level">%1$d%%</string>
     <string name="deck_locked">%1$s is locked</string>
     <string name="deck_unreachable">%1$s doesn’t answer</string>
     <string name="deck_failed">%1$s didn’t do it</string>

@@ -32,7 +32,7 @@ class HomeActivity : Activity() {
     private fun entries(): List<AppList.Entry> {
         val computer = DeckStore.get(this).computer
         val deck = if (computer != null) {
-            AppList.Entry(DECK, computer.name, getString(R.string.home_deck), Nihil.INK)
+            AppList.Entry(DECK, computer.name, getString(R.string.home_deck), Nihil.DIM)
         } else {
             AppList.Entry(TEST, getString(R.string.home_pair), getString(R.string.home_pair_note), Nihil.OFF)
         }

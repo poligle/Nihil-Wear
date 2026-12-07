@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- The watch's greys are the desktop's again: muted is #858585, and faint, code, the sizes of
+  text and dots, the radii, the spacing and the desktop's curve are in `ui/Nihil.kt`, which the
+  renders of `tools/screens.py` now read. The list's steps of the bezel and its snaps follow
+  that curve.
+- Text follows the watch's font size, and never goes under 12 sp where it has to be read or
+  10 sp for the rest: on a small watch the deck's artist and Muted, the network test's
+  milliseconds, details and failures and the list's notes were 7 to 9 dp. What went wrong in
+  the network test takes two lines instead of being cut.
+- The red LED goes before what went wrong, in the deck and the network test, and the
+  computer's name is in ink while it doesn't answer. The deck's LEDs follow a square screen's
+  edge, as the test's and the light's do. In the list, the computer's LED is grey: there it
+  doesn't say whether it answers.
+- The volume as each language writes it, 50% in English and 50 % in Spanish, its number in
+  dots and its unit in Space Mono; with no volume, a dash, as in the test. The test's details
+  start with a capital and its messages end without a full stop.
+- The time is written alike in the list and on the face, with no leading zero and no AM or
+  PM, and the face's date is a size up, 12 dp on the smallest watch.
 - `tools/watch` finds the watch with the phone listed first on adb too; adds NIHIL's light to
   the accessibility services already on without breaking a name with a `$` in it; hands the
   invitation over through adb's stdin, off every command line; and `tools/watch pair` lets adb

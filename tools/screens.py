@@ -11,6 +11,7 @@
 
 import math
 import os
+import re
 import sys
 
 from PIL import Image, ImageDraw, ImageFont
@@ -21,7 +22,17 @@ import watchface  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONTS = os.path.join(ROOT, "app", "src", "main", "assets", "fonts")
 S = 600
-VOID, SURFACE, LINE, OFF, MUTED, DIM, INK = "#000000", "#0E0E0E", "#2A2A2A", "#333333", "#7A7A7A", "#A3A3A3", "#F2F2F2"
+
+
+def tokens():
+    """The app's own colours, from ui/Nihil.kt."""
+    path = os.path.join(ROOT, "app", "src", "main", "java", "com", "nihilshell", "wear", "ui", "Nihil.kt")
+    with open(path) as file:
+        return {name: "#" + value for name, value in re.findall(r"const val (\w+) = 0xFF([0-9A-F]{6})", file.read())}
+
+
+COLOURS = tokens()
+VOID, SURFACE, LINE, OFF, MUTED, DIM, INK = (COLOURS[name] for name in ("VOID", "SURFACE", "LINE", "OFF", "MUTED", "DIM", "INK"))
 
 
 def font(name, size):
@@ -50,14 +61,14 @@ def home():
     draw = ImageDraw.Draw(img)
     clock = font("Doto-Bold.ttf", S * 0.068)
     draw.text((S / 2, S * 0.14), "10:08", font=clock, fill=DIM, anchor="ms")
-    entries = [("nihil", "Deck", INK), ("Alarm", None, None), ("Calendar", None, None), ("Settings", None, None), ("Timer", None, None)]
+    entries = [("nihil", "Deck", DIM), ("Alarm", None, None), ("Calendar", None, None), ("Settings", None, None), ("Timer", None, None)]
     middle, row = S / 2 + S * 0.05, S * 0.15
     for i, (title, note, led) in enumerate(entries):
         y = middle + i * row
         distance = abs(y - middle) / row
         near = max(0.0, min(1.0, 1 - distance))
         alpha = max(40, min(255, round(255 * (1 - distance / 3.4))))
-        face = font("SpaceGrotesk-Medium.ttf" if near > 0.5 else "SpaceGrotesk-Regular.ttf", S * (0.058 + 0.02 * near))
+        face = font("SpaceGrotesk-Medium.ttf" if near > 0.5 else "SpaceGrotesk-Regular.ttf", S * (0.0625 + 0.0155 * near))
         colour = fade(INK if near > 0.5 else DIM, alpha)
         width = draw.textlength(title, font=face)
         space = S * 0.05 if led else 0
@@ -66,7 +77,7 @@ def home():
             dot(draw, left + S * 0.012, y - face.size * 0.32, S * 0.012, fade(led, alpha))
         draw.text((left + space, y), title, font=face, fill=colour, anchor="ls")
         if note and near > 0.5:
-            draw.text((S / 2, y + S * 0.05), note, font=font("SpaceMono-Regular.ttf", S * 0.036), fill=MUTED, anchor="ms")
+            draw.text((S / 2, y + S * 0.052 * 1.3), note, font=font("SpaceMono-Regular.ttf", S * 0.052), fill=MUTED, anchor="ms")
     return img
 
 
@@ -79,13 +90,16 @@ def deck(level=40, playing=True, caffeine=True, night=False):
     for i in range(60):
         angle = -math.pi / 2 + 2 * math.pi * i / 60
         dot(draw, cx + radius * math.cos(angle), cy + radius * math.sin(angle), S * 0.0075, INK if i < lit else OFF)
-    name = font("SpaceGrotesk-Regular.ttf", S * 0.05)
+    artist_line = cy - S * 0.1
+    title_line = min(cy - S * 0.165, artist_line - S * 0.052 * 1.05 - S * 0.064 * 0.25)
+    name_line = min(cy - S * 0.3, title_line - S * 0.064 - S * 0.0625 * 0.3)
+    name = font("SpaceGrotesk-Regular.ttf", S * 0.0625)
     width = draw.textlength("nihil", font=name)
     left = cx - (width + S * 0.045) / 2
-    dot(draw, left + S * 0.012, cy - S * 0.315, S * 0.012, INK)
-    draw.text((left + S * 0.045, cy - S * 0.3), "nihil", font=name, fill=DIM, anchor="ls")
-    draw.text((cx, cy - S * 0.165), "Track title", font=font("SpaceGrotesk-Medium.ttf", S * 0.064), fill=INK, anchor="ms")
-    draw.text((cx, cy - S * 0.1), "Artist", font=font("SpaceMono-Regular.ttf", S * 0.04), fill=MUTED, anchor="ms")
+    dot(draw, left + S * 0.012, name_line - S * 0.0625 * 0.32, S * 0.012, INK)
+    draw.text((left + S * 0.045, name_line), "nihil", font=name, fill=DIM, anchor="ls")
+    draw.text((cx, title_line), "Track title", font=font("SpaceGrotesk-Medium.ttf", S * 0.064), fill=INK, anchor="ms")
+    draw.text((cx, artist_line), "Artist", font=font("SpaceMono-Regular.ttf", S * 0.052), fill=MUTED, anchor="ms")
 
     def key(x, y, r, lit=False):
         draw.ellipse((x - r, y - r, x + r, y + r), fill=INK if lit else SURFACE, outline=INK if lit else LINE, width=max(1, round(S * 0.006)))
@@ -104,7 +118,11 @@ def deck(level=40, playing=True, caffeine=True, night=False):
         bar = sorted((x + sign * s * 0.7, x + sign * s))
         draw.rectangle((bar[0], y - s * 0.8, bar[1], y + s * 0.8), fill=INK)
         draw.polygon([(x - sign * s * 0.8, y - s * 0.8), (x + sign * s * 0.55, y), (x - sign * s * 0.8, y + s * 0.8)], fill=INK)
-    draw.text((cx, cy + S * 0.19), f"{level} %", font=font("Doto-Bold.ttf", S * 0.07), fill=INK, anchor="ms")
+    digits, unit = font("Doto-Bold.ttf", S * 0.07), font("SpaceMono-Regular.ttf", S * 0.052)
+    number, percent = str(level), "%"
+    left = cx - (draw.textlength(number, font=digits) + draw.textlength(percent, font=unit)) / 2
+    draw.text((left, cy + S * 0.19), number, font=digits, fill=INK, anchor="ls")
+    draw.text((left + draw.textlength(number, font=digits), cy + S * 0.19), percent, font=unit, fill=MUTED, anchor="ls")
     y = cy + S * 0.305
     r = S * 0.058
     for x, which in ((cx - S * 0.16, "caffeine"), (cx, "night"), (cx + S * 0.16, "lock")):

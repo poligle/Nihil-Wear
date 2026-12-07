@@ -90,7 +90,7 @@
         <Group name="time" x="0" y="138" width="450" height="132">
             <Launch target="nihil-wear://home"/>
             <DigitalClock x="0" y="0" width="450" height="132">
-                <TimeText format="hh:mm" hourFormat="SYNC_TO_DEVICE" align="CENTER" x="0" y="0" width="450" height="132">
+                <TimeText format="h:mm" hourFormat="SYNC_TO_DEVICE" align="CENTER" x="0" y="0" width="450" height="132">
                     <Font family="doto" size="112" color="#FFF2F2F2"/>
                 </TimeText>
             </DigitalClock>
@@ -99,7 +99,7 @@
         <PartText name="date" x="0" y="282" width="450" height="40">
             <Variant mode="AMBIENT" target="alpha" value="140"/>
             <Text align="CENTER">
-                <Font family="space_mono" size="24" color="#FFA3A3A3">
+                <Font family="space_mono" size="29" color="#FFA3A3A3">
                     <Template>%s %s<Parameter expression="[DAY_OF_WEEK_S]"/><Parameter expression="[DAY]"/></Template>
                 </Font>
             </Text>

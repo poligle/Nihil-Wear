@@ -6,10 +6,10 @@
     <string name="probe_again">Toca para medir otra vez</string>
     <string name="probe_unpaired">Sin emparejar</string>
     <string name="probe_pairing">Emparejando con %1$s…</string>
-    <string name="probe_pair_wrong">%1$s no ha aceptado el código: vuelve a invitar al reloj.</string>
-    <string name="probe_pair_declined">%1$s no lo ha permitido: vuelve a invitar al reloj.</string>
-    <string name="probe_pair_wait">Demasiados intentos: espera un minuto.</string>
-    <string name="probe_pair_unreachable">%1$s no responde, ni por Bluetooth ni por Wi-Fi.</string>
+    <string name="probe_pair_wrong">%1$s no ha aceptado el código: vuelve a invitar al reloj</string>
+    <string name="probe_pair_declined">%1$s no lo ha permitido: vuelve a invitar al reloj</string>
+    <string name="probe_pair_wait">Demasiados intentos: espera un minuto</string>
+    <string name="probe_pair_unreachable">%1$s no responde, ni por Bluetooth ni por Wi-Fi</string>
 
     <!-- Los caminos al ordenador -->
     <string name="net_default">Red por defecto</string>
@@ -19,8 +19,8 @@
     <string name="net_ethernet">Ethernet</string>
     <string name="net_other">Red</string>
     <string name="net_none">Sin red</string>
-    <string name="detail_warm">luego %1$d ms</string>
-    <string name="detail_wifi">lista en %1$s s, luego %2$d ms</string>
+    <string name="detail_warm">Luego %1$d ms</string>
+    <string name="detail_wifi">Lista en %1$s s, luego %2$d ms</string>
 
     <!-- Lo que ha fallado -->
     <string name="error_timeout">No responde a tiempo</string>
@@ -46,6 +46,7 @@
     <!-- El deck -->
     <string name="deck_nothing">No suena nada</string>
     <string name="deck_muted">Silenciado</string>
+    <string name="deck_volume_level">%1$d %%</string>
     <string name="deck_locked">%1$s está bloqueado</string>
     <string name="deck_unreachable">%1$s no responde</string>
     <string name="deck_failed">%1$s no lo ha hecho</string>

@@ -3,9 +3,6 @@ package com.nihilshell.wear.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PathMeasure
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.text.Layout
@@ -22,10 +19,8 @@ import com.nihilshell.wear.core.Report
 import com.nihilshell.wear.core.Way
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 
 /**
  * The network test on the watch, in the desktop's language: LEDs round the
@@ -82,27 +77,7 @@ class ProbeView(context: Context) : View(context) {
     // --- The edge ----------------------------------------------------------------------
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        val size = min(w, h).toFloat()
-        val inset = size * EDGE_INSET
-        leds = FloatArray(LEDS * 2)
-        if (round) {
-            // From the top, clockwise, as the desktop's light climbs to meet there.
-            val radius = size / 2f - inset
-            for (i in 0 until LEDS) {
-                val angle = -Math.PI / 2 + 2 * Math.PI * i / LEDS
-                leds[2 * i] = (w / 2f + radius * cos(angle)).toFloat()
-                leds[2 * i + 1] = (h / 2f + radius * sin(angle)).toFloat()
-            }
-        } else {
-            val path = Path().apply { addRoundRect(RectF(inset, inset, w - inset, h - inset), size * CORNER, size * CORNER, Path.Direction.CW) }
-            val measure = PathMeasure(path, true)
-            val point = FloatArray(2)
-            for (i in 0 until LEDS) {
-                measure.getPosTan(measure.length * i / LEDS, point, null)
-                leds[2 * i] = point[0]
-                leds[2 * i + 1] = point[1]
-            }
-        }
+        leds = Edge.leds(w, h, round)
     }
 
     /** Every LED is there, the unlit ones faintly; while it measures, a run of light goes round them. */
@@ -136,13 +111,13 @@ class ProbeView(context: Context) : View(context) {
     /** Everything under the edge, from [top] down: where it ends. */
     private fun content(canvas: Canvas, size: Float, cx: Float, top: Float): Float {
         val now = report
-        var y = line(canvas, context.getString(R.string.probe_title), fonts.sans, size * 0.056f, Nihil.DIM, size, cx, top)
+        var y = line(canvas, context.getString(R.string.probe_title), fonts.sans, Nihil.text(context, size, 0.0625f), Nihil.DIM, size, cx, top)
         val message = message(now)
         if (message != null) {
             y = say(canvas, message.first, message.second, size, cx, y + size * 0.03f)
             return footer(canvas, size, cx, y + size * 0.02f)
         }
-        y = line(canvas, now?.computer.orEmpty(), fonts.sansMedium, size * 0.068f, Nihil.INK, size, cx, y + size * 0.01f)
+        y = line(canvas, now?.computer.orEmpty(), fonts.sansMedium, Nihil.text(context, size, 0.068f), Nihil.INK, size, cx, y + size * 0.01f)
         y += size * 0.02f
         y = way(canvas, size, cx, y, now?.default, network(now?.default?.network))
         y = way(canvas, size, cx, y, now?.wifi, context.getString(R.string.net_wifi))
@@ -186,39 +161,62 @@ class ProbeView(context: Context) : View(context) {
         val left = cx - size * WIDTH / 2f
         val right = cx + size * WIDTH / 2f
         val indent = left + size * 0.045f
-        val baseline = y + size * 0.085f
+        val nameSize = Nihil.text(context, size, 0.0625f)
+        val digitSize = Nihil.text(context, size, 0.085f)
+        val baseline = y + digitSize
         dots.color = led
-        canvas.drawCircle(left + size * LED, baseline - size * 0.02f, size * LED, dots)
+        canvas.drawCircle(left + size * LED, baseline - nameSize * 0.32f, size * LED, dots)
 
         var x = right
         if (value == null) {
-            pen(fonts.sans, size * 0.056f, Nihil.MUTED)
+            pen(fonts.sans, nameSize, Nihil.MUTED)
             x -= type.measureText(DASH)
             canvas.drawText(DASH, x, baseline, type)
         } else {
             if (unit) {
                 val ms = context.getString(R.string.unit_ms)
-                pen(fonts.mono, size * 0.034f, Nihil.MUTED)
+                pen(fonts.mono, Nihil.text(context, size, 0.052f, Nihil.GLANCE), Nihil.MUTED)
                 x -= type.measureText(ms)
                 canvas.drawText(ms, x, baseline, type)
                 x -= size * 0.014f
             }
             val digits = value.toString()
-            pen(fonts.dot, size * 0.085f, Nihil.INK)
+            pen(fonts.dot, digitSize, Nihil.INK)
             x -= type.measureText(digits)
             canvas.drawText(digits, x, baseline, type)
         }
 
-        pen(fonts.sans, size * 0.056f, Nihil.INK)
+        pen(fonts.sans, nameSize, Nihil.INK)
         val name = TextUtils.ellipsize(label, type, max(0f, x - indent - size * 0.02f), TextUtils.TruncateAt.END)
         canvas.drawText(name, 0, name.length, indent, baseline, type)
 
-        if (detail == null) return baseline + size * 0.035f
-        pen(fonts.mono, size * 0.036f, if (failed) Nihil.INK else Nihil.MUTED)
+        if (detail == null) return baseline + nameSize * 0.6f
+        if (failed) {
+            pen(fonts.sans, nameSize, Nihil.INK)
+            val layout = wrap(detail, (right - indent).toInt(), Layout.Alignment.ALIGN_NORMAL)
+            val top = baseline + nameSize * 0.45f
+            canvas.save()
+            canvas.translate(indent, top)
+            layout.draw(canvas)
+            canvas.restore()
+            return top + layout.height + nameSize * 0.3f
+        }
+        val detailSize = Nihil.text(context, size, 0.052f, Nihil.GLANCE)
+        pen(fonts.mono, detailSize, Nihil.MUTED)
         val shown = TextUtils.ellipsize(detail, type, right - indent, TextUtils.TruncateAt.END)
-        canvas.drawText(shown, 0, shown.length, indent, baseline + size * 0.052f, type)
-        return baseline + size * 0.075f
+        val under = baseline + detailSize * 1.45f
+        canvas.drawText(shown, 0, shown.length, indent, under, type)
+        return under + detailSize * 0.45f
     }
+
+    /** Text over as many lines as it needs, two at most, cut at the end. */
+    private fun wrap(text: String, width: Int, alignment: Layout.Alignment): StaticLayout =
+        StaticLayout.Builder.obtain(text, 0, text.length, type, max(1, width))
+            .setAlignment(alignment)
+            .setLineSpacing(0f, 1.1f)
+            .setMaxLines(2)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .build()
 
     /** A line, centred and cut to fit: where it ends. */
     private fun line(canvas: Canvas, text: String, typeface: Typeface, textSize: Float, color: Int, size: Float, cx: Float, y: Float): Float {
@@ -231,27 +229,29 @@ class ProbeView(context: Context) : View(context) {
 
     /** A message in place of the rows; what went wrong in ink, with a red LED before it. */
     private fun say(canvas: Canvas, message: String, failed: Boolean, size: Float, cx: Float, y: Float): Float {
-        var top = y
-        if (failed) {
-            dots.color = Nihil.SIGNAL
-            canvas.drawCircle(cx, top + size * LED, size * LED, dots)
-            top += size * 0.05f
-        }
-        pen(fonts.sans, size * 0.056f, if (failed) Nihil.INK else Nihil.DIM)
-        val width = (size * WIDTH).toInt()
-        val layout = StaticLayout.Builder.obtain(message, 0, message.length, type, width)
+        val textSize = Nihil.text(context, size, 0.0625f)
+        pen(fonts.sans, textSize, if (failed) Nihil.INK else Nihil.DIM)
+        val space = if (failed) size * 0.045f else 0f
+        val width = (size * WIDTH - space).toInt()
+        val layout = StaticLayout.Builder.obtain(message, 0, message.length, type, max(1, width))
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setLineSpacing(0f, 1.1f)
             .build()
+        val left = cx - width / 2f + space / 2f
+        if (failed && layout.lineCount > 0) {
+            dots.color = Nihil.SIGNAL
+            val first = left + layout.getLineLeft(0) - space
+            canvas.drawCircle(first + size * LED, y + layout.getLineBaseline(0) - textSize * 0.32f, size * LED, dots)
+        }
         canvas.save()
-        canvas.translate(cx - width / 2f, top)
+        canvas.translate(left, y)
         layout.draw(canvas)
         canvas.restore()
-        return top + layout.height
+        return y + layout.height
     }
 
     private fun footer(canvas: Canvas, size: Float, cx: Float, y: Float): Float =
-        line(canvas, context.getString(if (running) R.string.probe_measuring else R.string.probe_again), fonts.mono, size * 0.036f, Nihil.MUTED, size, cx, y)
+        line(canvas, context.getString(if (running) R.string.probe_measuring else R.string.probe_again), fonts.mono, Nihil.text(context, size, 0.052f, Nihil.GLANCE), Nihil.MUTED, size, cx, y)
 
     private fun pen(typeface: Typeface, textSize: Float, color: Int) {
         type.typeface = typeface
@@ -372,12 +372,10 @@ class ProbeView(context: Context) : View(context) {
     }
 
     companion object {
-        private const val LEDS = 60
+        private const val LEDS = Edge.LEDS
         private const val RUN = 7
         private const val LAP = 1200L
-        private const val EDGE_INSET = 0.03f
         private const val LED_RADIUS = 0.0075f
-        private const val CORNER = 0.12f
         private const val TOP = 0.37f
         private const val WIDTH = 0.68f
         private const val LED = 0.012f

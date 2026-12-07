@@ -27,7 +27,7 @@ BATTERY_LED = 8
 BATTERY_PITCH = 16
 BATTERY_Y = 338
 TIME_Y, TIME_H, TIME_SIZE = 138, 132, 112
-DATE_Y, DATE_H, DATE_SIZE = 282, 40, 24
+DATE_Y, DATE_H, DATE_SIZE = 282, 40, 29
 UNREAD_Y, UNREAD = 116, 10
 
 OFF = "#FF333333"
@@ -85,7 +85,7 @@ def xml():
               f'        <Group name="time" x="0" y="{TIME_Y}" width="{SIZE}" height="{TIME_H}">',
               '            <Launch target="nihil-wear://home"/>',
               f'            <DigitalClock x="0" y="0" width="{SIZE}" height="{TIME_H}">',
-              f'                <TimeText format="hh:mm" hourFormat="SYNC_TO_DEVICE" align="CENTER" x="0" y="0" width="{SIZE}" height="{TIME_H}">',
+              f'                <TimeText format="h:mm" hourFormat="SYNC_TO_DEVICE" align="CENTER" x="0" y="0" width="{SIZE}" height="{TIME_H}">',
               f'                    <Font family="doto" size="{TIME_SIZE}" color="{INK}"/>',
               '                </TimeText>',
               '            </DigitalClock>',

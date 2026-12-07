@@ -43,7 +43,7 @@ class AppList(context: Context) : View(context) {
     private val fonts = Nihil.fonts(context)
     private val type = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val dots = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val scroller = OverScroller(context)
+    private val scroller = OverScroller(context, Nihil.EASE)
     private val config = ViewConfiguration.get(context)
     private var velocity: VelocityTracker? = null
     private var offset = 0f
@@ -61,7 +61,7 @@ class AppList(context: Context) : View(context) {
     }
 
     private val size: Float get() = min(width, height).toFloat()
-    private val row: Float get() = size * ROW
+    private val row: Float get() = max(size * ROW, Nihil.text(context, size, NEAR) * 2.4f)
     private val middle: Float get() = height / 2f + size * 0.05f
 
     private fun limit(): Float = max(0f, (entries.size - 1) * row)
@@ -75,7 +75,7 @@ class AppList(context: Context) : View(context) {
             if (y < -row || y > height + row) continue
             val distance = abs(y - middle) / row
             val near = (1f - distance).coerceIn(0f, 1f)
-            val textSize = size * (0.058f + 0.02f * near)
+            val textSize = Nihil.text(context, size, NEAR + (MIDDLE - NEAR) * near)
             val alpha = (255 * (1f - distance / 3.4f)).roundToInt().coerceIn(40, 255)
             // As wide as the round screen is at that height.
             val half = sqrt(max(0f, radius * radius - (y - height / 2f) * (y - height / 2f)))
@@ -96,21 +96,21 @@ class AppList(context: Context) : View(context) {
             canvas.drawText(shown, 0, shown.length, left + led, y, type)
             if (entry.note != null && near > 0.5f) {
                 type.typeface = fonts.mono
-                type.textSize = size * 0.036f
+                type.textSize = Nihil.text(context, size, NOTE, Nihil.GLANCE)
                 type.color = Nihil.MUTED
                 type.alpha = (255 * (near - 0.5f) * 2f).roundToInt().coerceIn(0, 255)
                 val note = TextUtils.ellipsize(entry.note, type, room, TextUtils.TruncateAt.END)
-                canvas.drawText(note, 0, note.length, cx - type.measureText(note, 0, note.length) / 2f, y + size * 0.05f, type)
+                canvas.drawText(note, 0, note.length, cx - type.measureText(note, 0, note.length) / 2f, y + type.textSize * 1.3f, type)
             }
         }
         clock(canvas, cx)
     }
 
-    /** The time, in dots, at the top. */
+    /** The time, in dots, at the top: as the face writes it, with no AM or PM. */
     private fun clock(canvas: Canvas, cx: Float) {
-        val time = DateFormat.getTimeFormat(context).format(Date())
+        val time = DateFormat.format(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", Date()).toString()
         type.typeface = fonts.dot
-        type.textSize = size * 0.068f
+        type.textSize = Nihil.text(context, size, 0.068f)
         type.color = Nihil.DIM
         type.alpha = 255
         canvas.drawText(time, cx - type.measureText(time) / 2f, size * 0.14f, type)
@@ -238,5 +238,8 @@ class AppList(context: Context) : View(context) {
 
     companion object {
         private const val ROW = 0.15f
+        private const val NEAR = 0.0625f
+        private const val MIDDLE = 0.078f
+        private const val NOTE = 0.052f
     }
 }

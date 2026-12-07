@@ -16,11 +16,9 @@ import android.view.ViewConfiguration
 import com.nihilshell.wear.R
 import com.nihilshell.wear.core.Turns
 import org.json.JSONObject
-import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * The computer's deck on the watch: what plays and its keys; the bezel or
@@ -48,6 +46,8 @@ class DeckView(context: Context) : View(context) {
     private var pressed: String? = null
 
     private val fonts = Nihil.fonts(context)
+    private val round = resources.configuration.isScreenRound
+    private var leds = FloatArray(0)
     private val type = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val dots = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -108,40 +108,40 @@ class DeckView(context: Context) : View(context) {
         postInvalidateDelayed(SAY + 20)
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        leds = Edge.leds(w, h, round)
+    }
+
     override fun onDraw(canvas: Canvas) {
         val size = min(width, height).toFloat()
         if (size <= 0f) return
         val cx = width / 2f
         val cy = height / 2f
-        edge(canvas, size, cx, cy)
+        edge(canvas, size)
 
-        // The computer, with whether it answers.
-        type.typeface = fonts.sans
-        type.textSize = size * 0.05f
-        type.color = Nihil.DIM
-        val label = TextUtils.ellipsize(name, type, size * 0.5f, TextUtils.TruncateAt.END)
-        val labelWidth = type.measureText(label, 0, label.length)
-        val left = cx - (labelWidth + size * 0.045f) / 2f
-        dots.color = when (answered) {
+        // What plays, or what there is to say, from the artist's line up.
+        val saying = message?.takeIf { SystemClock.uptimeMillis() < until }
+        val artistSize = Nihil.text(context, size, 0.052f, Nihil.GLANCE)
+        val titleSize = Nihil.text(context, size, 0.064f)
+        val sayingSize = Nihil.text(context, size, 0.0625f)
+        val artistLine = cy - size * 0.1f
+        val titleLine = min(cy - size * 0.165f, artistLine - artistSize * 1.05f - titleSize * 0.25f)
+        if (saying != null) {
+            centred(canvas, saying, fonts.sans, sayingSize, if (failed) Nihil.INK else Nihil.DIM, size * 0.66f, cx, titleLine + sayingSize * 0.4f, if (failed) Nihil.SIGNAL else 0)
+        } else {
+            centred(canvas, title ?: context.getString(R.string.deck_nothing), fonts.sansMedium, titleSize, if (title != null) Nihil.INK else Nihil.MUTED, size * 0.66f, cx, titleLine)
+            artist?.let { centred(canvas, it, fonts.mono, artistSize, Nihil.MUTED, size * 0.6f, cx, artistLine) }
+        }
+
+        // The computer, with whether it answers: in ink when it doesn't.
+        val nameSize = Nihil.text(context, size, 0.0625f)
+        val nameLine = min(cy - size * 0.3f, titleLine - titleSize - nameSize * 0.3f)
+        val led = when (answered) {
             true -> Nihil.INK
             false -> Nihil.SIGNAL
             null -> Nihil.OFF
         }
-        canvas.drawCircle(left + size * 0.012f, cy - size * 0.315f, size * 0.012f, dots)
-        canvas.drawText(label, 0, label.length, left + size * 0.045f, cy - size * 0.3f, type)
-
-        // What plays, or what there is to say.
-        val saying = message?.takeIf { SystemClock.uptimeMillis() < until }
-        if (saying != null) {
-            if (failed) {
-                dots.color = Nihil.SIGNAL
-                canvas.drawCircle(cx, cy - size * 0.235f, size * 0.012f, dots)
-            }
-            centred(canvas, saying, fonts.sans, size * 0.056f, if (failed) Nihil.INK else Nihil.DIM, size * 0.66f, cx, cy - size * 0.16f)
-        } else {
-            centred(canvas, title ?: context.getString(R.string.deck_nothing), fonts.sansMedium, size * 0.064f, if (title != null) Nihil.INK else Nihil.MUTED, size * 0.66f, cx, cy - size * 0.165f)
-            artist?.let { centred(canvas, it, fonts.mono, size * 0.04f, Nihil.MUTED, size * 0.6f, cx, cy - size * 0.1f) }
-        }
+        centred(canvas, name, fonts.sans, nameSize, if (answered == false) Nihil.INK else Nihil.DIM, size * 0.5f, cx, nameLine, led)
 
         // The music's keys.
         keys.clear()
@@ -149,13 +149,7 @@ class DeckView(context: Context) : View(context) {
         key(canvas, "toggle", cx, cy + size * 0.03f, size * 0.085f, size)
         key(canvas, "next", cx + size * 0.2f, cy + size * 0.03f, size * 0.062f, size)
 
-        // The volume, in dots.
-        val volume = when {
-            muted -> context.getString(R.string.deck_muted)
-            level != null -> "$level %"
-            else -> "--"
-        }
-        centred(canvas, volume, if (muted) fonts.mono else fonts.dot, if (muted) size * 0.04f else size * 0.07f, if (muted) Nihil.MUTED else Nihil.INK, size * 0.5f, cx, cy + size * 0.19f)
+        volume(canvas, size, cx, cy + size * 0.19f)
 
         // The computer's caffeine, night light and lock.
         key(canvas, "caffeine", cx - size * 0.16f, cy + size * 0.305f, size * 0.058f, size)
@@ -163,14 +157,38 @@ class DeckView(context: Context) : View(context) {
         key(canvas, "lock", cx + size * 0.16f, cy + size * 0.305f, size * 0.058f, size)
     }
 
+    /** The volume: its number in dots and its unit as the language writes it, or muted. */
+    private fun volume(canvas: Canvas, size: Float, cx: Float, y: Float) {
+        val now = level
+        val small = Nihil.text(context, size, 0.0625f)
+        if (muted || now == null) {
+            val text = if (muted) context.getString(R.string.deck_muted) else DASH
+            return centred(canvas, text, if (muted) fonts.mono else fonts.sans, small, Nihil.MUTED, size * 0.5f, cx, y)
+        }
+        val digits = now.toString()
+        val whole = context.getString(R.string.deck_volume_level, now)
+        val (before, after) = Fit.around(whole, digits)
+        val unit = Nihil.text(context, size, 0.052f, Nihil.GLANCE)
+        pen(fonts.mono, unit, Nihil.MUTED)
+        val beforeWidth = type.measureText(before)
+        val afterWidth = type.measureText(after)
+        pen(fonts.dot, Nihil.text(context, size, 0.07f), Nihil.INK)
+        val digitsWidth = type.measureText(digits)
+        var x = cx - (beforeWidth + digitsWidth + afterWidth) / 2f
+        canvas.drawText(digits, x + beforeWidth, y, type)
+        pen(fonts.mono, unit, Nihil.MUTED)
+        canvas.drawText(before, x, y, type)
+        x += beforeWidth + digitsWidth
+        canvas.drawText(after, x, y, type)
+    }
+
     /** The volume as LEDs round the edge, from the top: lit to its level, unless muted. */
-    private fun edge(canvas: Canvas, size: Float, cx: Float, cy: Float) {
-        val radius = size / 2f - size * 0.03f
+    private fun edge(canvas: Canvas, size: Float) {
+        if (leds.isEmpty()) return
         val lit = if (muted) 0 else ((level ?: 0) * LEDS / 100f).roundToInt()
         for (i in 0 until LEDS) {
-            val angle = -Math.PI / 2 + 2 * Math.PI * i / LEDS
             dots.color = if (i < lit) Nihil.INK else Nihil.OFF
-            canvas.drawCircle((cx + radius * cos(angle)).toFloat(), (cy + radius * sin(angle)).toFloat(), size * 0.0075f, dots)
+            canvas.drawCircle(leds[2 * i], leds[2 * i + 1], size * 0.0075f, dots)
         }
     }
 
@@ -225,12 +243,24 @@ class DeckView(context: Context) : View(context) {
         canvas.drawPath(glyph, dots)
     }
 
-    private fun centred(canvas: Canvas, text: String, typeface: android.graphics.Typeface, textSize: Float, color: Int, room: Float, cx: Float, y: Float) {
+    private fun pen(typeface: android.graphics.Typeface, textSize: Float, color: Int) {
         type.typeface = typeface
         type.textSize = textSize
         type.color = color
-        val shown = TextUtils.ellipsize(text, type, room, TextUtils.TruncateAt.END)
-        canvas.drawText(shown, 0, shown.length, cx - type.measureText(shown, 0, shown.length) / 2f, y, type)
+    }
+
+    /** A line centred and cut to fit, with a LED of [led] before it unless that is 0. */
+    private fun centred(canvas: Canvas, text: String, typeface: android.graphics.Typeface, textSize: Float, color: Int, room: Float, cx: Float, y: Float, led: Int = 0) {
+        pen(typeface, textSize, color)
+        val size = min(width, height).toFloat()
+        val space = if (led != 0) size * 0.045f else 0f
+        val shown = TextUtils.ellipsize(text, type, room - space, TextUtils.TruncateAt.END)
+        val left = cx - (type.measureText(shown, 0, shown.length) + space) / 2f
+        if (led != 0) {
+            dots.color = led
+            canvas.drawCircle(left + size * 0.012f, y - textSize * 0.32f, size * 0.012f, dots)
+        }
+        canvas.drawText(shown, 0, shown.length, left + space, y, type)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -282,8 +312,9 @@ class DeckView(context: Context) : View(context) {
     }
 
     companion object {
-        private const val LEDS = 60
         private const val STEP = 1f
         private const val SAY = 2500L
+        private const val LEDS = Edge.LEDS
+        private const val DASH = "—"
     }
 }

@@ -11,4 +11,6 @@ The same three rules as the desktop and the phone:
 
 The tokens are the desktop's ([`theme/nihil.nix`](https://github.com/poligle/Nihil-Shell/blob/nihil/theme/nihil.nix)),
 mirrored in [`ui/Nihil.kt`](../app/src/main/java/com/nihilshell/wear/ui/Nihil.kt). Text is in
-English or Spanish, the watch's language.
+English or Spanish, the watch's language. Its size is a share of the screen that follows the
+watch's font size, never under 12 sp for what has to be read or 10 sp for the rest, as Wear OS
+asks.
