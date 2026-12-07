@@ -25,8 +25,8 @@ debugging**, on the computer's Wi-Fi.
 
 ```sh
 nix develop
-tools/watch pair 192.168.1.31:37123            # Wireless debugging, Pair new device: adb asks for the code
-tools/watch connect 192.168.1.31:41209         # the address on Wireless debugging's screen
+tools/watch pair 192.0.2.31:37123              # Wireless debugging, Pair new device: adb asks for the code
+tools/watch connect 192.0.2.31:41209           # the address on Wireless debugging's screen
 tools/watch install                            # NIHIL and its watch face, debug builds
 tools/watch invite                             # the watch pairs with this computer
 tools/watch probe                              # the network test, and what it measured

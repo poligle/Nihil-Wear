@@ -13,5 +13,5 @@ result
 *.jks
 *.keystore
 keystore.properties
-*.jks
-*.keystore
+__pycache__/
+*.pyc

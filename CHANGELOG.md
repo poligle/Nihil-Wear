@@ -63,7 +63,6 @@
 - `tools/watch`: adb's Wireless debugging paired and connected, the debug build installed,
   the watch invited, the test run and printed, and the watch and the computer forgetting
   each other.
-- The bezel or the crown: the test counts the turns that reach it, Galaxy's touch bezel
-  included.
+- The bezel or the crown: the test counts the turns that reach it, a touch bezel included.
 - NIHIL's icon on the watch: a watch in dots, as the phone wears the Android robot and the
   desktop the NixOS snowflake.

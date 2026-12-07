@@ -18,7 +18,7 @@ import java.net.InetAddress
  * first, on most watches the phone's Bluetooth; when that doesn't reach the
  * computer, Bluetooth LE straight to it, if it is on it and near; then Wi-Fi
  * asked for, and held until [close]. One connection kept open as the deck
- * keeps them (it closes them after 15 s idle), and opened again when it
+ * keeps them (it closes them after 10 s idle), and opened again when it
  * closes. Blocking: off the main thread, and closed there too.
  */
 class Deck(private val context: Context, val computer: Computer, private val token: String) : Closeable {

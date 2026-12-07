@@ -2,8 +2,8 @@
 <!--
   NIHIL's icon on the watch: a watch in dots, lit in ink on black, as the
   phone wears the Android robot and the desktop the NixOS snowflake.
-  Drawn by script: the watch of tools/brand.py (Nihil-Shell), its icon's
-  11-cell grid laid on the adaptive icon's safe zone, only its lit dots.
+  The icon's 11-cell grid laid on the adaptive icon's safe zone, only its
+  lit dots.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
