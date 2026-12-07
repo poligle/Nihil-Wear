@@ -3,7 +3,7 @@
 - **The face.** The time in dots; sixty LEDs round the edge, every one there and the unlit
   faintly, the seconds' one lit as the desktop's light runs round its frame; the battery as ten
   LEDs, red at 15 % or less; a LED over the time while something is unread. A tap on the time
-  opens NIHIL. In ambient, the time and the day alone, dimmed.
+  opens NIHIL. In ambient, the time, the day and the LED for what is unread, dimmed.
 - **Home.** A list: the computer's deck first, then the watch's apps by name, then the network
   test. The bezel or the crown turns it, with a tick as each one passes; what stands in the
   middle is lit in ink and the rest stays grey, as the desktop's apps do.

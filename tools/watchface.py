@@ -29,6 +29,9 @@ BATTERY_Y = 338
 TIME_Y, TIME_H, TIME_SIZE = 138, 132, 112
 DATE_Y, DATE_H, DATE_SIZE = 282, 40, 29
 UNREAD_Y, UNREAD = 116, 10
+# In ambient, out of 255: the time and the day dimmed but readable (8.1:1 and 5.3:1),
+# and the LED for what is unread half lit, so it doesn't burn in.
+TIME_AMBIENT, DATE_AMBIENT, UNREAD_AMBIENT = 170, 200, 120
 
 OFF = "#FF333333"
 DIM = "#FFA3A3A3"
@@ -58,6 +61,7 @@ def xml():
              "    the seconds' one lit as the desktop's light runs round its frame; the",
              "    battery as ten LEDs, red at 15 % or less; a LED over the time while",
              "    something is unread. A tap on the time opens NIHIL (nihil-wear://home).",
+             "    In ambient, the time, the day and the LED for what is unread, dimmed.",
              "    Drawn by tools/watchface.py: change that, not this.",
              '-->',
              f'<WatchFace width="{SIZE}" height="{SIZE}" clipShape="CIRCLE">',
@@ -78,6 +82,7 @@ def xml():
               '            </Expressions>',
               '            <Compare expression="unread">',
               f'                <PartDraw name="unread" x="0" y="0" width="{SIZE}" height="{SIZE}">',
+              f'                    <Variant mode="AMBIENT" target="alpha" value="{UNREAD_AMBIENT}"/>',
               "                    " + dot(SIZE / 2, UNREAD_Y, UNREAD, INK),
               '                </PartDraw>',
               '            </Compare>',
@@ -89,10 +94,10 @@ def xml():
               f'                    <Font family="doto" size="{TIME_SIZE}" color="{INK}"/>',
               '                </TimeText>',
               '            </DigitalClock>',
-              '            <Variant mode="AMBIENT" target="alpha" value="170"/>',
+              f'            <Variant mode="AMBIENT" target="alpha" value="{TIME_AMBIENT}"/>',
               '        </Group>',
               f'        <PartText name="date" x="0" y="{DATE_Y}" width="{SIZE}" height="{DATE_H}">',
-              '            <Variant mode="AMBIENT" target="alpha" value="140"/>',
+              f'            <Variant mode="AMBIENT" target="alpha" value="{DATE_AMBIENT}"/>',
               '            <Text align="CENTER">',
               f'                <Font family="space_mono" size="{DATE_SIZE}" color="{DIM}">',
               '                    <Template>%s %s<Parameter expression="[DAY_OF_WEEK_S]"/><Parameter expression="[DAY]"/></Template>',

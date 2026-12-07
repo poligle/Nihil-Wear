@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The face in ambient: the day stays readable, at 5.3:1 instead of 3:1, and the LED for what
+  is unread is half lit instead of at full white in the same place for as long as something
+  waits.
 - TalkBack reads the watch: each app of the list, which a double tap opens and which comes to
   the middle when reached; in the deck, the computer and whether it answers, what plays, each
   key by its name, caffeine and night light as switches that say whether they are on, and the

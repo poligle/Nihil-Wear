@@ -5,6 +5,7 @@
     the seconds' one lit as the desktop's light runs round its frame; the
     battery as ten LEDs, red at 15 % or less; a LED over the time while
     something is unread. A tap on the time opens NIHIL (nihil-wear://home).
+    In ambient, the time, the day and the LED for what is unread, dimmed.
     Drawn by tools/watchface.py: change that, not this.
 -->
 <WatchFace width="450" height="450" clipShape="CIRCLE">
@@ -83,6 +84,7 @@
             </Expressions>
             <Compare expression="unread">
                 <PartDraw name="unread" x="0" y="0" width="450" height="450">
+                    <Variant mode="AMBIENT" target="alpha" value="120"/>
                     <Ellipse x="220.0" y="111.0" width="10" height="10"><Fill color="#FFF2F2F2"/></Ellipse>
                 </PartDraw>
             </Compare>
@@ -97,7 +99,7 @@
             <Variant mode="AMBIENT" target="alpha" value="170"/>
         </Group>
         <PartText name="date" x="0" y="282" width="450" height="40">
-            <Variant mode="AMBIENT" target="alpha" value="140"/>
+            <Variant mode="AMBIENT" target="alpha" value="200"/>
             <Text align="CENTER">
                 <Font family="space_mono" size="29" color="#FFA3A3A3">
                     <Template>%s %s<Parameter expression="[DAY_OF_WEEK_S]"/><Parameter expression="[DAY]"/></Template>
