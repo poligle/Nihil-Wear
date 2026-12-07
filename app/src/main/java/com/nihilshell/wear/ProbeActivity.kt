@@ -5,25 +5,20 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import com.nihilshell.wear.probe.Live
-import com.nihilshell.wear.probe.Probe
 import com.nihilshell.wear.ui.ProbeView
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 
 /**
  * NIHIL on the watch, for now: the network test. It measures as it opens,
  * when tapped, and when tools/watch opens it again, with the screen kept on
- * meanwhile: a test from the background would measure what Wear OS lets an
- * app in the background do, not what a tap does.
+ * while it measures: a test from the background would measure what Wear OS
+ * lets an app in the background do, not what a tap does.
  */
 class ProbeActivity : Activity() {
     private lateinit var view: ProbeView
-    private val worker: ExecutorService = Executors.newSingleThreadExecutor()
-    private var running = false
+    private val watcher = { show() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         view = ProbeView(this).apply {
             onTap = { measure() }
             onRotary = {
@@ -31,9 +26,9 @@ class ProbeActivity : Activity() {
                 rotary = Live.rotary
             }
             rotary = Live.rotary
-            Live.report?.let { show(it) }
         }
         setContentView(view)
+        Live.watcher = watcher
         measure()
     }
 
@@ -49,25 +44,25 @@ class ProbeActivity : Activity() {
     }
 
     override fun onDestroy() {
-        worker.shutdown()
+        if (Live.watcher === watcher) Live.watcher = null
         super.onDestroy()
     }
 
     private fun measure() {
-        if (running) return
-        running = true
-        view.running = true
-        val context = applicationContext
-        val run = Live.next(context)
-        worker.execute {
-            val report = Probe(context, run) { partial -> runOnUiThread { if (!isDestroyed) view.show(partial) } }.run()
-            runOnUiThread {
-                running = false
-                if (!isDestroyed) {
-                    view.running = false
-                    view.show(report)
-                }
-            }
+        Live.measure(applicationContext)
+        show()
+    }
+
+    /** The test as it stands, the one this screen started or one already running. */
+    private fun show() {
+        if (isDestroyed) return
+        Live.report?.let { view.show(it) }
+        val running = Live.running
+        view.running = running
+        if (running) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 }

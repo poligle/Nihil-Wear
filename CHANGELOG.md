@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The network test keeps the screen on only while it measures, and runs one test at a time
+  even when its screen is made again mid-test. Each round's TLS starts from nothing, as a
+  first tap's does, instead of resuming the round before. Only adb's shell and NIHIL itself
+  open it, and its last report stays out of backups and transfers to a new watch.
 - Wi-Fi for the deck: when none comes in time it is asked for again half a minute later, and
   when it goes and comes back the deck follows the new one, both without leaving the screen.
 - The deck asks for the computer's state one request at a time, the next once this one is

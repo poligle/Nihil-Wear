@@ -41,7 +41,8 @@ listed in Preferences, Devices, and forgotten there as a phone is.
 <tr><td><b>Bezel or crown</b></td><td>The turns that reached the app: a crown, a rotating bezel and a touch bezel all come as the same scroll.</td></tr>
 </table>
 
-Each way gets three rounds, the middle one shown. A round opens a new connection and asks for
-`/v1/hello` twice on it: **first** is TCP, TLS and the first answer, what a first tap costs;
-**then** is the second answer, on a connection already open. On top, one request with the
-token, `/v1/state`, with the computer's own work in it.
+Each way gets three rounds, the middle one shown. A round opens a new connection, its TLS from
+nothing as the deck's first tap has it, and asks for `/v1/hello` twice on it: **first** is TCP,
+TLS and the first answer, what a first tap costs; **then** is the second answer, on a
+connection already open. On top, one request with the token, `/v1/state`, with the computer's
+own work in it.

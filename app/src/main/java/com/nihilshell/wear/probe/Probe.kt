@@ -116,9 +116,12 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
 
     // --- The rounds ------------------------------------------------------------------
 
-    /** [ROUNDS] rounds over [network], at the address that answers first, and a request with the token on top. */
+    /**
+     * [ROUNDS] rounds over [network], at the address that answers first, and a request with the
+     * token on top. Each on a Link of its own: a TLS session resumed would cost less than a first tap.
+     */
     private fun measure(network: Network, label: String, waited: Long?, computer: Computer, token: String): Way {
-        val link = Link(network, computer.port, computer.pin)
+        val link = { Link(network, computer.port, computer.pin) }
         val rounds = ArrayList<Round>()
         var used: InetAddress? = null
         var failure: Throwable? = null
@@ -127,7 +130,7 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
             var done: Round? = null
             for (address in used?.let { listOf(it) } ?: candidates) {
                 try {
-                    done = round(link, address)
+                    done = round(link(), address)
                     used = address
                     break
                 } catch (e: Exception) {
@@ -145,7 +148,7 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
         }
         val cut = if (rounds.size < ROUNDS) failure?.let { Link.reason(it) } else null
         return try {
-            Way(label, waited, host, rounds, authorized(link, at, token), cut)
+            Way(label, waited, host, rounds, authorized(link(), at, token), cut)
         } catch (e: Exception) {
             Way(label, waited, host, rounds, error = Link.reason(e))
         }

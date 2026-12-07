@@ -62,11 +62,16 @@
             android:name=".DeckActivity"
             android:exported="false" />
 
-        <!-- Exported so tools/watch can open it with adb's am start -->
+        <!--
+            Exported so tools/watch can open it with adb's am start, and only
+            that: DUMP is the shell's, never another app's. NIHIL itself opens
+            it as its own.
+        -->
         <activity
             android:name=".ProbeActivity"
             android:exported="true"
-            android:launchMode="singleTask" />
+            android:launchMode="singleTask"
+            android:permission="android.permission.DUMP" />
 
         <!-- Notification access, optional: which app posted and its category, never its text -->
         <service

@@ -2,7 +2,11 @@ package com.nihilshell.wear.probe
 
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import com.nihilshell.wear.core.Report
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The test as it goes, shared by the screen and adb (ShellProvider), and the
@@ -15,6 +19,36 @@ object Live {
 
     @Volatile
     var rotary = 0
+
+    /** Told on the main thread when the test moves on or ends: the screen showing it. */
+    @Volatile
+    var watcher: (() -> Unit)? = null
+
+    private val measuring = AtomicBoolean(false)
+    private val worker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    val running: Boolean
+        get() = measuring.get()
+
+    /** A test, unless one is running: one at a time, whichever screen asked for it. */
+    fun measure(context: Context): Boolean {
+        if (!measuring.compareAndSet(false, true)) return false
+        val run = next(context)
+        worker.execute {
+            try {
+                Probe(context, run) { tell() }.run()
+            } finally {
+                measuring.set(false)
+                tell()
+            }
+        }
+        return true
+    }
+
+    private fun tell() {
+        main.post { watcher?.invoke() }
+    }
 
     private const val FILE = "probe"
     private const val REPORT = "report"

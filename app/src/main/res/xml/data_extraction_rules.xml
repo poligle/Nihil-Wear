@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The deck's token stays on this watch: its key is in the Keystore, which
-     no backup carries, and the computer gives each device its own. -->
+     no backup carries, and the computer gives each device its own. The
+     network test's report, with the computer's name and addresses, stays too. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="deck.xml" />
+        <exclude domain="sharedpref" path="probe.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="deck.xml" />
+        <exclude domain="sharedpref" path="probe.xml" />
     </device-transfer>
 </data-extraction-rules>
