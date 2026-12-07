@@ -5,8 +5,9 @@
 # the watch has no camera for the deck's QR, and adb is how an APK gets onto a
 # watch anyway. Inside nix develop, which brings adb and jq.
 #
-#   tools/watch pair HOST:PORT CODE   adb pairs with the watch: on it, Developer
-#                                     options, Wireless debugging, Pair new device
+#   tools/watch pair HOST:PORT        adb pairs with the watch, and asks for its
+#                                     code: on it, Developer options, Wireless
+#                                     debugging, Pair new device
 #   tools/watch connect HOST:PORT     adb connects: the address on Wireless
 #                                     debugging's own screen
 #   tools/watch install [APK...]      this checkout's debug builds, NIHIL and its
@@ -52,7 +53,8 @@ watch() {
     local serial state found=()
     while read -r serial state _; do
         [ "$state" = device ] || continue
-        if adb -s "$serial" shell getprop ro.build.characteristics 2> /dev/null | grep -q watch; then
+        # -n: adb's shell would read the rest of the list from this loop's input.
+        if adb -s "$serial" shell -n getprop ro.build.characteristics 2> /dev/null | grep -q watch; then
             found+=("$serial")
         fi
     done < <(adb devices | tail -n +2)
@@ -63,14 +65,14 @@ watch() {
     esac
 }
 
-# One method of the watch's ShellProvider: the value of the one key it answers with.
+# One method of the watch's ShellProvider: the value of the one key it answers with. What it
+# hands over goes through adb's stdin, not a command line: an invitation, code and all, is in no
+# one's ps, here or on the watch.
 call() {
     local serial=$1 method=$2 arg=${3:-} out
-    if [ -n "$arg" ]; then
-        out=$(adb -s "$serial" shell "content call --uri $provider --method $method --arg '$arg'")
-    else
-        out=$(adb -s "$serial" shell "content call --uri $provider --method $method")
-    fi
+    # shellcheck disable=SC2016 # $arg is the watch's, from the line it reads
+    out=$(printf '%s\n' "$arg" | adb -s "$serial" shell \
+        "read -r arg; content call --uri $provider --method $method"' ${arg:+--arg "$arg"}')
     out=${out%$'\r'}
     case $out in
         "Result: Bundle[{"*"}]") ;;
@@ -150,15 +152,21 @@ command_probe() {
     fail "The test hasn't finished in two minutes: is the watch's screen on, with NIHIL open?"
 }
 
+services() {
+    # shellcheck disable=SC2016 # $list is the watch's, from the line it reads
+    printf '%s\n' "$2" | adb -s "$1" shell 'read -r list; settings put secure enabled_accessibility_services "$list"'
+}
+
 command_halo() {
     local serial=$1 listener="$package/$package.system.GlyphListener" service="$package/$package.system.HaloService" enabled
     adb -s "$serial" shell cmd notification allow_listener "$listener"
     enabled=$(adb -s "$serial" shell settings get secure enabled_accessibility_services | tr -d '\r')
-    # Added to whatever else is on, never in its place.
+    # Added to whatever else is on, never in its place; through stdin, so the watch's shell
+    # reads a $ in another service's name as itself.
     case ":$enabled:" in
         *":$service:"*) ;;
-        ":null:" | "::") adb -s "$serial" shell settings put secure enabled_accessibility_services "$service" ;;
-        *) adb -s "$serial" shell settings put secure enabled_accessibility_services "$enabled:$service" ;;
+        ":null:" | "::") services "$serial" "$service" ;;
+        *) services "$serial" "$enabled:$service" ;;
     esac
     adb -s "$serial" shell settings put secure accessibility_enabled 1
     echo "The light on the edge is on: NIHIL has notification access and its accessibility service."
@@ -178,8 +186,8 @@ need adb
 need jq
 case ${1:-} in
     pair)
-        [ $# -eq 3 ] || usage
-        adb pair "$2" "$3"
+        [ $# -eq 2 ] || usage
+        adb pair "$2"
         ;;
     connect)
         [ $# -eq 2 ] || usage

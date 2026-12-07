@@ -4,7 +4,7 @@
     <string name="probe_title">Prueba de red</string>
     <string name="probe_measuring">Midiendo…</string>
     <string name="probe_again">Toca para medir otra vez</string>
-    <string name="probe_unpaired">Sin emparejar. En el ordenador: tools/watch invite</string>
+    <string name="probe_unpaired">Sin emparejar</string>
     <string name="probe_pairing">Emparejando con %1$s…</string>
     <string name="probe_pair_wrong">%1$s no ha aceptado el código: vuelve a invitar al reloj.</string>
     <string name="probe_pair_declined">%1$s no lo ha permitido: vuelve a invitar al reloj.</string>

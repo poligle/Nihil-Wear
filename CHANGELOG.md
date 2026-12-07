@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `tools/watch` finds the watch with the phone listed first on adb too; adds NIHIL's light to
+  the accessibility services already on without breaking a name with a `$` in it; hands the
+  invitation over through adb's stdin, off every command line; and `tools/watch pair` lets adb
+  ask for the code.
+- Not paired, the watch says so and no more, and Home points to `nihil watch`, which the
+  computer has, instead of `tools/watch invite`, which only a checkout has.
 - The network test keeps the screen on only while it measures, and runs one test at a time
   even when its screen is made again mid-test. Each round's TLS starts from nothing, as a
   first tap's does, instead of resuming the round before. Only adb's shell and NIHIL itself

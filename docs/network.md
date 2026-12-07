@@ -19,9 +19,10 @@ bezel asks. The network test doesn't measure that way yet.
 
 ## How the computer reaches the watch
 
-Only through adb. The watch has no camera for the deck's QR, so `tools/watch invite` asks
-`nihil-deck pair --json` for what the QR holds (the computer's addresses, the one-time code and
-the pin of its certificate) and hands it to the watch with `content call`. The provider that
+Only through adb. The watch has no camera for the deck's QR, so `nihil watch` (or
+`tools/watch invite` in a checkout) asks `nihil-deck pair --json` for what the QR holds (the
+computer's addresses, the one-time code and the pin of its certificate) and hands it to the
+watch with `content call`, through adb's stdin and never on a command line. The provider that
 takes it ([`deck/ShellProvider.kt`](../app/src/main/java/com/nihilshell/wear/deck/ShellProvider.kt))
 answers adb's shell and nothing else: a computer handed over by any app on the watch could be
 anyone's. Wireless debugging's own pairing is what makes the shell the computer.
