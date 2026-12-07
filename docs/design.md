@@ -14,3 +14,6 @@ mirrored in [`ui/Nihil.kt`](../app/src/main/java/com/nihilshell/wear/ui/Nihil.kt
 English or Spanish, the watch's language. Its size is a share of the screen that follows the
 watch's font size, never under 12 sp for what has to be read or 10 sp for the rest, as Wear OS
 asks.
+
+What is drawn on a canvas is there for TalkBack too, a node for each row, key and value, and
+motion follows the system's animation scale, still when animations are off.

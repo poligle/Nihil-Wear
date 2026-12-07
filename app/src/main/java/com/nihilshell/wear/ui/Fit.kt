@@ -58,4 +58,12 @@ object Fit {
         }
         return out
     }
+
+    /**
+     * Where a step of the bezel or the crown goes: one row on from where the
+     * last step was [going], while it is on its way, or else from the row
+     * nearest [at]. Within 0 and [last].
+     */
+    fun aim(going: Int?, at: Float, direction: Int, last: Int): Int =
+        ((going ?: at.roundToInt()) + direction).coerceIn(0, max(0, last))
 }

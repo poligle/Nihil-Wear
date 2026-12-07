@@ -3,6 +3,8 @@ package com.nihilshell.wear.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
+import android.os.Bundle
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.format.DateFormat
@@ -12,6 +14,9 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import android.view.accessibility.AccessibilityNodeProvider
 import android.widget.OverScroller
 import com.nihilshell.wear.core.Turns
 import java.util.Date
@@ -37,6 +42,7 @@ class AppList(context: Context) : View(context) {
             field = value
             offset = offset.coerceIn(0f, limit())
             invalidate()
+            access.changed()
         }
 
     private val fonts = Nihil.fonts(context)
@@ -51,7 +57,10 @@ class AppList(context: Context) : View(context) {
     private var dragging = false
     private var flinging = false
     private var centred = 0
+    private var aim: Int? = null
+    private var moving = false
     private val turns = Turns()
+    private val access = Access()
 
     init {
         isFocusable = true
@@ -74,6 +83,17 @@ class AppList(context: Context) : View(context) {
 
     private fun limit(): Float = max(0f, (entries.size - 1) * row)
 
+    /** Where entry [i]'s line stands. */
+    private fun place(i: Int): Float = middle + i * row - offset
+
+    /** Which entry a touch at [y] is for, if it can be opened. */
+    private fun under(y: Float): Int? {
+        if (y < top || row <= 0f) return null
+        val index = ((y - middle + offset) / row).roundToInt()
+        if (index !in entries.indices || abs(index * row - offset) / row > Fit.REACH) return null
+        return index
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (width == 0) return
         val cx = width / 2f
@@ -81,7 +101,7 @@ class AppList(context: Context) : View(context) {
         canvas.save()
         canvas.clipRect(0f, top, width.toFloat(), height.toFloat())
         for ((i, entry) in entries.withIndex()) {
-            val y = middle + i * row - offset
+            val y = place(i)
             if (y < top - row || y > height + row) continue
             val distance = abs(y - middle) / row
             val near = (1f - distance).coerceIn(0f, 1f)
@@ -142,6 +162,7 @@ class AppList(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN -> {
                 scroller.forceFinished(true)
                 flinging = false
+                aim = null
                 downY = event.y
                 lastY = event.y
                 dragging = false
@@ -181,15 +202,79 @@ class AppList(context: Context) : View(context) {
     }
 
     private fun tap(y: Float) {
-        if (y < top) return
-        val index = ((y - middle + offset) / row).roundToInt()
-        if (abs(index * row - offset) / row > Fit.REACH) return
-        val entry = entries.getOrNull(index) ?: return
+        val index = under(y) ?: return
         performClick()
-        onOpen(entry)
+        onOpen(entries[index])
     }
 
     override fun performClick(): Boolean = super.performClick()
+
+    // --- What a screen reader reads ------------------------------------------------------
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = access
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean = access.hover(event) || super.dispatchHoverEvent(event)
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.className = "android.widget.ListView"
+        info.collectionInfo = AccessibilityNodeInfo.CollectionInfo(entries.size, 1, false)
+        info.isScrollable = entries.size > 1
+        if (offset > 0f) info.addAction(AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        if (offset < limit()) info.addAction(AccessibilityAction.ACTION_SCROLL_FORWARD)
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean = when (action) {
+        AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> scrolls(1)
+        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> scrolls(-1)
+        else -> super.performAccessibilityAction(action, arguments)
+    }
+
+    private fun scrolls(direction: Int): Boolean {
+        val can = if (direction > 0) offset < limit() else offset > 0f
+        if (can) step(direction)
+        return can
+    }
+
+    /** Each entry a node: its name, its note, and a double tap opens it. */
+    private inner class Access : Virtual(this@AppList) {
+        override fun items(): List<Int> = entries.indices.toList()
+
+        override fun bounds(id: Int, out: Rect): Boolean {
+            val y = place(id) - Nihil.text(context, size, MIDDLE) * 0.35f
+            val half = (if (round) Fit.chord(size / 2f, y - height / 2f) else size / 2f) - size * 0.08f
+            out.set((width / 2f - half).toInt(), (y - row / 2f).toInt(), (width / 2f + half).toInt(), (y + row / 2f).toInt())
+            val shown = out.intersect(0, top.toInt(), width, height)
+            return shown && half > 0f
+        }
+
+        override fun describe(id: Int, node: AccessibilityNodeInfo) {
+            val entry = entries.getOrNull(id) ?: return
+            node.text = entry.title
+            entry.note?.let { node.contentDescription = entry.title + ", " + it }
+            node.isClickable = true
+            node.addAction(AccessibilityAction.ACTION_CLICK)
+            node.collectionItemInfo = AccessibilityNodeInfo.CollectionItemInfo(id, 1, 0, 1, false)
+        }
+
+        override fun act(id: Int, action: Int): Boolean {
+            if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
+            val entry = entries.getOrNull(id) ?: return false
+            onOpen(entry)
+            return true
+        }
+
+        override fun at(x: Float, y: Float): Int = under(y) ?: NONE
+
+        /** What the screen reader moves to comes to the middle. */
+        override fun focused(id: Int) {
+            if (row <= 0f || id !in entries.indices) return
+            scroller.forceFinished(true)
+            flinging = false
+            aim = null
+            glide(id * row, Nihil.NORMAL)
+        }
+    }
 
     /**
      * The crown, a rotating bezel or a touch bezel: Wear OS gives them all as the
@@ -205,14 +290,37 @@ class AppList(context: Context) : View(context) {
         return super.onGenericMotionEvent(event)
     }
 
-    /** One line up or down, from the one in the middle. */
+    /** One line up or down, from where the last step was going, or from the one in the middle. */
     private fun step(direction: Int) {
         if (row <= 0f) return
+        val going = aim.takeIf { !scroller.isFinished }
         scroller.forceFinished(true)
         flinging = false
-        val target = (((offset / row).roundToInt() + direction) * row).coerceIn(0f, limit())
-        scroller.startScroll(0, offset.roundToInt(), 0, (target - offset).roundToInt(), Nihil.FAST.toInt())
+        val next = Fit.aim(going, offset / row, direction, entries.size - 1)
+        aim = next
+        glide(next * row, Nihil.FAST)
+    }
+
+    /** To [target], over [duration] as the system scales it, or at once when animations are off. */
+    private fun glide(target: Float, duration: Long) {
+        val to = target.coerceIn(0f, limit())
+        val time = Nihil.motion(duration)
+        if (time <= 0L) {
+            scroller.forceFinished(true)
+            offset = to
+            tick()
+            settled()
+            return
+        }
+        moving = true
+        scroller.startScroll(0, offset.roundToInt(), 0, (to - offset).roundToInt(), time.toInt())
         postInvalidateOnAnimation()
+    }
+
+    private fun settled() {
+        moving = false
+        invalidate()
+        access.changed()
     }
 
     private fun move(dy: Float) {
@@ -222,17 +330,23 @@ class AppList(context: Context) : View(context) {
     }
 
     private fun fling(speed: Float) {
-        flinging = true
+        aim = null
         scroller.fling(0, offset.roundToInt(), 0, speed.roundToInt(), 0, 0, 0, limit().roundToInt())
+        if (Nihil.motion(Nihil.SLOW) <= 0L) {
+            offset = scroller.finalY.toFloat().coerceIn(0f, limit())
+            scroller.forceFinished(true)
+            return snap()
+        }
+        flinging = true
+        moving = true
         postInvalidateOnAnimation()
     }
 
     /** To the nearest line, so one always stands in the middle. */
     private fun snap() {
         if (row <= 0f) return
-        val target = ((offset / row).roundToInt() * row).coerceIn(0f, limit())
-        scroller.startScroll(0, offset.roundToInt(), 0, (target - offset).roundToInt(), Nihil.NORMAL.toInt())
-        postInvalidateOnAnimation()
+        aim = null
+        glide((offset / row).roundToInt() * row, Nihil.NORMAL)
     }
 
     override fun computeScroll() {
@@ -243,6 +357,8 @@ class AppList(context: Context) : View(context) {
         } else if (flinging) {
             flinging = false
             snap()
+        } else if (moving) {
+            settled()
         }
     }
 

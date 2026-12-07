@@ -64,6 +64,21 @@ class FitTest {
         assertEquals(76.8f, Fit.chord(96f, 57.6f), 0.01f)
     }
 
+    @Test
+    fun aQuickTurnOfTheCrownLosesNoStep() {
+        // From row 2, a step is on its way to 3 and has gone a third of the way.
+        val first = Fit.aim(null, 2f, 1, 10)
+        assertEquals(3, first)
+        // The next click comes before it gets there: on to 4, not to 3 again.
+        assertEquals(4, Fit.aim(first, 2.33f, 1, 10))
+        // With nothing on its way, from the row in the middle.
+        assertEquals(2, Fit.aim(null, 2.6f, -1, 10))
+        // and never past either end.
+        assertEquals(10, Fit.aim(10, 9.9f, 1, 10))
+        assertEquals(0, Fit.aim(0, 0.1f, -1, 10))
+        assertEquals(0, Fit.aim(null, 0f, 1, 0))
+    }
+
     /** WCAG contrast against black. */
     private fun contrast(colour: Int): Double {
         fun channel(c: Int): Double {

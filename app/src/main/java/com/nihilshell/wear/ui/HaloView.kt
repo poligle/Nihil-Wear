@@ -41,9 +41,21 @@ class HaloView(context: Context) : View(context) {
         }
         val elapsed = SystemClock.uptimeMillis() - start
         val radius = min(width, height) * 0.0085f
+        val laps = if (now == Glyph.Pulse.SIGNAL) 2 else 1
+        val colour = if (now == Glyph.Pulse.SIGNAL) Nihil.SIGNAL else Nihil.INK
+        val sweep = Nihil.motion(SWEEP)
+        val rise = Nihil.motion(RISE)
+        if (sweep <= 0L || rise <= 0L) {
+            // Animations off: the light stays still, lit as long as it would have run.
+            val lasts = if (now == Glyph.Pulse.CHARGE) RISE else SWEEP * laps
+            if (elapsed >= lasts) return finish()
+            for (i in 0 until LEDS) led(canvas, i, colour, 1f, radius)
+            postInvalidateDelayed(lasts - elapsed)
+            return
+        }
         when (now) {
             Glyph.Pulse.CHARGE -> {
-                val t = elapsed.toFloat() / RISE
+                val t = elapsed.toFloat() / rise
                 if (t >= 1f) return finish()
                 // From the bottom, up both sides, to meet at the top.
                 val head = (t * LEDS / 2).toInt()
@@ -56,12 +68,10 @@ class HaloView(context: Context) : View(context) {
                 }
             }
             else -> {
-                val laps = if (now == Glyph.Pulse.SIGNAL) 2 else 1
-                val t = elapsed.toFloat() / SWEEP
+                val t = elapsed.toFloat() / sweep
                 if (t >= laps) return finish()
                 val lap = t - t.toInt()
                 val head = (lap * LEDS).toInt()
-                val colour = if (now == Glyph.Pulse.SIGNAL) Nihil.SIGNAL else Nihil.INK
                 for (k in 0 until RUN) led(canvas, head - k, colour, envelope(lap) * (RUN - k) / RUN, radius)
             }
         }

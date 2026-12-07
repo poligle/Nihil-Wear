@@ -1,5 +1,6 @@
 package com.nihilshell.wear.ui
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Typeface
 import android.util.TypedValue
@@ -61,6 +62,9 @@ object Nihil {
     const val DRAWER = 320L
     const val SLOW = 480L
     const val PULSE = 600L
+
+    /** [ms] as the system's animation scale makes it: 0 when animations are off. */
+    fun motion(ms: Long): Long = (ms * ValueAnimator.getDurationScale()).toLong()
 
     /** The desktop's curve, cubic-bezier(0.2, 0, 0, 1). */
     val EASE = PathInterpolator(0.2f, 0f, 0f, 1f)

@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.Bundle
 import android.os.SystemClock
 import android.text.Layout
 import android.text.StaticLayout
@@ -13,6 +14,8 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import com.nihilshell.wear.R
 import com.nihilshell.wear.core.Mdns
 import com.nihilshell.wear.core.Report
@@ -39,7 +42,10 @@ class ProbeView(context: Context) : View(context) {
     var running = false
         set(value) {
             if (value && !field) started = SystemClock.uptimeMillis()
+            // Once the run is done and its last report shown, whichever comes first.
+            if (!value && field) post(announce)
             field = value
+            report?.let { contentDescription = describe(it) }
             invalidate()
         }
 
@@ -64,13 +70,16 @@ class ProbeView(context: Context) : View(context) {
     private var downY = 0f
     private var lastY = 0f
     private var dragging = false
+    private val announce = Runnable { if (!running) announceForAccessibility(contentDescription) }
 
     init {
         isFocusable = true
         isFocusableInTouchMode = true
+        isClickable = true
         setBackgroundColor(Nihil.VOID)
     }
 
+    /** What it measured; once a run is done, a screen reader says it. */
     fun show(report: Report) {
         this.report = report
         contentDescription = describe(report)
@@ -83,13 +92,19 @@ class ProbeView(context: Context) : View(context) {
         leds = Edge.leds(w, h, round)
     }
 
-    /** Every LED is there, the unlit ones faintly; while it measures, a run of light goes round them. */
+    /**
+     * Every LED is there, the unlit ones faintly; while it measures, a run of
+     * light goes round them, or, with animations off, they are all lit.
+     */
     private fun edge(canvas: Canvas, size: Float) {
         val radius = size * LED_RADIUS
-        val head = if (running) (((SystemClock.uptimeMillis() - started) % LAP) * LEDS / LAP).toInt() else -1
+        val lap = Nihil.motion(LAP)
+        val head = if (running && lap > 0L) (((SystemClock.uptimeMillis() - started) % lap) * LEDS / lap).toInt() else -1
         for (i in 0 until LEDS) {
             val behind = if (head < 0) RUN else (head - i + LEDS) % LEDS
-            if (behind < RUN) {
+            if (running && lap <= 0L) {
+                dots.color = Nihil.INK
+            } else if (behind < RUN) {
                 dots.color = Nihil.INK
                 dots.alpha = 255 * (RUN - behind) / RUN
             } else {
@@ -109,7 +124,7 @@ class ProbeView(context: Context) : View(context) {
         bottom = content(canvas, size, width / 2f, height / 2f - size * TOP)
         canvas.restore()
         position(canvas, size)
-        if (running) postInvalidateOnAnimation()
+        if (running && Nihil.motion(LAP) > 0L) postInvalidateOnAnimation()
     }
 
     /** How far it scrolls: until its end is well inside the edge. */
@@ -337,16 +352,36 @@ class ProbeView(context: Context) : View(context) {
     /** What a screen reader says: the same as the screen, in one breath. */
     private fun describe(now: Report): String {
         val parts = arrayListOf(context.getString(R.string.probe_title))
+        if (running) parts += context.getString(R.string.probe_measuring)
         message(now)?.let {
             parts += it.first
             return parts.joinToString(". ")
         }
         now.computer?.let { parts += it }
         val ms = context.getString(R.string.unit_ms)
-        now.default?.let { parts += network(it.network) + ": " + (it.cold?.let { cold -> "$cold $ms" } ?: error(it.error)) }
-        now.wifi?.let { parts += context.getString(R.string.net_wifi) + ": " + (it.cold?.let { cold -> "$cold $ms" } ?: error(it.error)) }
-        now.mdns?.let { parts += context.getString(R.string.mdns) + ": " + (it.found?.let { found -> "$found $ms" } ?: error(it.error)) }
+        fun said(value: Long?, reason: String?): String =
+            listOfNotNull(value?.let { "$it $ms" }, if (reason != null || value == null) error(reason) else null).joinToString(", ")
+        now.default?.let { parts += network(it.network) + ": " + said(it.cold, it.error) }
+        now.wifi?.let { parts += context.getString(R.string.net_wifi) + ": " + said(it.cold, it.error) }
+        now.mdns?.let { parts += context.getString(R.string.mdns) + ": " + said(it.found, it.error) }
+        parts += context.getString(R.string.rotary) + ": " + if (rotary == 0) "0" else "$rotary, " + context.getString(R.string.rotary_ok)
         return parts.joinToString(". ")
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.addAction(AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, context.getString(R.string.probe_measure)))
+        val room = room(min(width, height).toFloat())
+        info.isScrollable = room > 0f
+        if (offset > 0f) info.addAction(AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        if (offset < room) info.addAction(AccessibilityAction.ACTION_SCROLL_FORWARD)
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean = when (action) {
+        AccessibilityNodeInfo.ACTION_CLICK -> performClick()
+        AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> true.also { scroll(height * 0.4f) }
+        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> true.also { scroll(-height * 0.4f) }
+        else -> super.performAccessibilityAction(action, arguments)
     }
 
     // --- Touch and turns -----------------------------------------------------------------

@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.text.TextPaint
@@ -13,6 +15,9 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import android.view.accessibility.AccessibilityNodeProvider
 import com.nihilshell.wear.R
 import com.nihilshell.wear.core.Turns
 import org.json.JSONObject
@@ -43,6 +48,7 @@ class DeckView(context: Context) : View(context) {
     private var message: String? = null
     private var failed = false
     private var until = 0L
+    private var announced: String? = null
     private var pressed: String? = null
 
     private val fonts = Nihil.fonts(context)
@@ -62,6 +68,8 @@ class DeckView(context: Context) : View(context) {
     )
     private var downX = 0f
     private var downY = 0f
+    private val places = HashMap<Int, RectF>()
+    private val access = Access()
 
     init {
         isFocusable = true
@@ -81,22 +89,29 @@ class DeckView(context: Context) : View(context) {
             on["night"] = json.optBoolean("night")
         }
         invalidate()
+        access.changed()
     }
 
     fun volume(json: JSONObject?) {
         level = json?.takeIf { it.has("level") }?.optInt("level")
         muted = json?.optBoolean("muted") == true
         invalidate()
+        access.changed()
+        access.changed(VOLUME)
     }
 
     fun toggle(key: String, lit: Boolean) {
         on[key] = lit
         invalidate()
+        access.changed()
+        access.changed(KEYS.indexOf(key) + FIRST_KEY)
     }
 
     fun reached(ok: Boolean) {
         answered = ok
+        if (ok) announced = null
         invalidate()
+        access.changed()
     }
 
     /** A sentence for a while in place of what plays; [failed] puts a red LED before it. */
@@ -106,6 +121,11 @@ class DeckView(context: Context) : View(context) {
         until = SystemClock.uptimeMillis() + SAY
         invalidate()
         postInvalidateDelayed(SAY + 20)
+        // Said once, not again at each poll while it stays the same.
+        if (text != announced) announceForAccessibility(text)
+        announced = text
+        access.changed()
+        postDelayed({ access.changed() }, SAY + 20)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -126,6 +146,7 @@ class DeckView(context: Context) : View(context) {
         val sayingSize = Nihil.text(context, size, 0.0625f)
         val artistLine = cy - size * 0.1f
         val titleLine = min(cy - size * 0.165f, artistLine - artistSize * 1.05f - titleSize * 0.25f)
+        place(PLAYING, cx - size * 0.33f, titleLine - titleSize, cx + size * 0.33f, artistLine + artistSize * 0.3f)
         if (saying != null) {
             centred(canvas, saying, fonts.sans, sayingSize, if (failed) Nihil.INK else Nihil.DIM, size * 0.66f, cx, titleLine + sayingSize * 0.4f, if (failed) Nihil.SIGNAL else 0)
         } else {
@@ -141,6 +162,7 @@ class DeckView(context: Context) : View(context) {
             false -> Nihil.SIGNAL
             null -> Nihil.OFF
         }
+        place(NAME, cx - size * 0.25f, nameLine - nameSize, cx + size * 0.25f, nameLine + nameSize * 0.3f)
         centred(canvas, name, fonts.sans, nameSize, if (answered == false) Nihil.INK else Nihil.DIM, size * 0.5f, cx, nameLine, led)
 
         // The music's keys.
@@ -150,6 +172,7 @@ class DeckView(context: Context) : View(context) {
         key(canvas, "next", cx + size * 0.2f, cy + size * MUSIC, size * 0.062f, size)
 
         volume(canvas, size, cx, cy + size * 0.2f)
+        place(VOLUME, cx - size * 0.25f, cy + size * 0.13f, cx + size * 0.25f, cy + size * 0.215f)
 
         // The computer's caffeine, night light and lock.
         key(canvas, "caffeine", cx - size * 0.2f, cy + size * SWITCHES, size * 0.068f, size)
@@ -192,8 +215,13 @@ class DeckView(context: Context) : View(context) {
         }
     }
 
+    private fun place(id: Int, left: Float, top: Float, right: Float, bottom: Float) {
+        places.getOrPut(id) { RectF() }.set(left, top, right, bottom)
+    }
+
     private fun key(canvas: Canvas, name: String, x: Float, y: Float, radius: Float, size: Float) {
         keys[name] = floatArrayOf(x, y, radius)
+        place(KEYS.indexOf(name) + FIRST_KEY, x - radius, y - radius, x + radius, y + radius)
         val down = pressed == name
         val lit = on[name] == true
         ring.strokeWidth = size * 0.006f
@@ -279,11 +307,7 @@ class DeckView(context: Context) : View(context) {
                 val key = pressed
                 pressed = null
                 invalidate()
-                if (key != null && hit(event.x, event.y) == key) {
-                    performClick()
-                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    onKey(key)
-                }
+                if (key != null && hit(event.x, event.y) == key) press(key)
             }
             MotionEvent.ACTION_CANCEL -> {
                 pressed = null
@@ -294,6 +318,96 @@ class DeckView(context: Context) : View(context) {
     }
 
     override fun performClick(): Boolean = super.performClick()
+
+    private fun press(key: String) {
+        performClick()
+        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        onKey(key)
+    }
+
+    // --- What a screen reader reads ------------------------------------------------------
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = access
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean = access.hover(event) || super.dispatchHoverEvent(event)
+
+    /** The computer, what plays, each key and the volume, each a node, read in that order. */
+    private inner class Access : Virtual(this@DeckView) {
+        override fun items(): List<Int> = ORDER
+
+        override fun bounds(id: Int, out: Rect): Boolean {
+            val at = places[id] ?: return false
+            at.roundOut(out)
+            return true
+        }
+
+        override fun describe(id: Int, node: AccessibilityNodeInfo) {
+            val res = context
+            when (id) {
+                NAME -> node.contentDescription = if (answered == false) res.getString(R.string.deck_unreachable, name) else name
+                PLAYING -> node.text = message?.takeIf { SystemClock.uptimeMillis() < until }
+                    ?: listOfNotNull(title ?: res.getString(R.string.deck_nothing), artist).joinToString(", ")
+                VOLUME -> {
+                    node.className = "android.widget.SeekBar"
+                    node.contentDescription = res.getString(R.string.deck_volume)
+                    val now = level
+                    when {
+                        muted -> node.stateDescription = res.getString(R.string.deck_muted)
+                        now != null -> {
+                            node.stateDescription = res.getString(R.string.deck_volume_level, now)
+                            node.rangeInfo = AccessibilityNodeInfo.RangeInfo(AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_PERCENT, 0f, 100f, now.toFloat())
+                        }
+                    }
+                    node.isScrollable = true
+                    node.addAction(AccessibilityAction.ACTION_SCROLL_FORWARD)
+                    node.addAction(AccessibilityAction.ACTION_SCROLL_BACKWARD)
+                }
+                else -> {
+                    val key = KEYS.getOrNull(id - FIRST_KEY) ?: return
+                    node.contentDescription = res.getString(label(key))
+                    node.className = if (key == "caffeine" || key == "night") "android.widget.Switch" else "android.widget.Button"
+                    if (key == "caffeine" || key == "night") {
+                        node.isCheckable = true
+                        node.isChecked = on[key] == true
+                    }
+                    node.isClickable = true
+                    node.addAction(AccessibilityAction.ACTION_CLICK)
+                }
+            }
+        }
+
+        override fun act(id: Int, action: Int): Boolean {
+            if (id == VOLUME) {
+                val step = when (action) {
+                    AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> 1
+                    AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> -1
+                    else -> return false
+                }
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onTurn(step)
+                return true
+            }
+            val key = KEYS.getOrNull(id - FIRST_KEY) ?: return false
+            if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
+            press(key)
+            return true
+        }
+
+        override fun at(x: Float, y: Float): Int {
+            hit(x, y)?.let { return KEYS.indexOf(it) + FIRST_KEY }
+            for (id in intArrayOf(NAME, PLAYING, VOLUME)) if (places[id]?.contains(x, y) == true) return id
+            return NONE
+        }
+    }
+
+    private fun label(key: String): Int = when (key) {
+        "previous" -> R.string.deck_previous
+        "toggle" -> if (playing) R.string.deck_pause else R.string.deck_play
+        "next" -> R.string.deck_next
+        "caffeine" -> R.string.deck_caffeine
+        "night" -> R.string.deck_night
+        else -> R.string.deck_lock
+    }
 
     /**
      * The key a touch is for: each row of keys is a band across the screen, and
@@ -334,6 +448,12 @@ class DeckView(context: Context) : View(context) {
         private const val SWITCHES = 0.32f
         private val MUSIC_KEYS = listOf("previous", "toggle", "next")
         private val SWITCH_KEYS = listOf("caffeine", "night", "lock")
+        private val KEYS = MUSIC_KEYS + SWITCH_KEYS
+        private const val NAME = 0
+        private const val PLAYING = 1
+        private const val VOLUME = 2
+        private const val FIRST_KEY = 3
+        private val ORDER = listOf(NAME, PLAYING, FIRST_KEY, FIRST_KEY + 1, FIRST_KEY + 2, VOLUME, FIRST_KEY + 3, FIRST_KEY + 4, FIRST_KEY + 5)
         private const val DASH = "—"
     }
 }

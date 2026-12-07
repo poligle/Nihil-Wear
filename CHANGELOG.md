@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- TalkBack reads the watch: each app of the list, which a double tap opens and which comes to
+  the middle when reached; in the deck, the computer and whether it answers, what plays, each
+  key by its name, caffeine and night light as switches that say whether they are on, and the
+  volume, which a swipe turns; the network test's report with what failed, said once it ends,
+  and Measure again as its action. What goes wrong in the deck is said once, not at each poll.
+  With the framework's own node provider, no AndroidX.
+- Animations follow the system's animation scale: the list's steps and snaps, the test's run
+  of light and the light on the edge. With animations off nothing moves, and the light on the
+  edge stays lit as long as it would have run.
+- A quick turn of the crown or the bezel no longer loses a step: each goes one row on from
+  where the last one was going.
 - Keys and rows are at least 48 dp to the touch: the deck's keys each take their share of
   their row, the one in the middle 48 dp across, the three under the volume larger and further
   apart, and each row of the list is 48 dp, so a small watch shows fewer of them. Nothing in
