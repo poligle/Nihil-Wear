@@ -5,7 +5,6 @@
     <!-- The network test -->
     <string name="probe_title">Network test</string>
     <string name="probe_measuring">Measuring…</string>
-    <string name="probe_again">Tap to measure again</string>
     <string name="probe_unpaired">Not paired</string>
     <string name="probe_pairing">Pairing with %1$s…</string>
     <string name="probe_pair_wrong">%1$s didn’t take the code: invite the watch again</string>
@@ -40,7 +39,6 @@
 
     <!-- The bezel or the crown -->
     <string name="rotary">Bezel or crown</string>
-    <string name="rotary_hint">Turn it</string>
     <string name="rotary_ok">Reaches this app</string>
 
     <!-- Home -->

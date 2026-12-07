@@ -22,6 +22,7 @@ import watchface  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONTS = os.path.join(ROOT, "app", "src", "main", "assets", "fonts")
 S = 600
+DP = 225   # the watch the renders stand for, in dp
 
 
 def tokens():
@@ -51,9 +52,18 @@ def dot(draw, x, y, r, colour):
     draw.ellipse((x - r, y - r, x + r, y + r), fill=colour)
 
 
-def fade(colour, alpha):
-    value = int(colour[1:], 16)
-    return tuple(round(((value >> shift) & 255) * alpha / 255) for shift in (16, 8, 0))
+def shade(distance):
+    """A row's grey by its distance from the middle, as Fit.shade: ink, dim, muted, then faint."""
+    steps = [INK, DIM, MUTED, COLOURS["FAINT"]]
+    d = max(0.0, min(3.0, distance))
+    at = min(2, int(d))
+    a, b = (int(steps[at + k][1:], 16) for k in (0, 1))
+    return tuple(round(((a >> shift) & 255) + (((b >> shift) & 255) - ((a >> shift) & 255)) * (d - at)) for shift in (16, 8, 0))
+
+
+def edge(i):
+    angle = -math.pi / 2 + 2 * math.pi * i / 60
+    return S / 2 + (S / 2 - S * 0.03) * math.cos(angle), S / 2 + (S / 2 - S * 0.03) * math.sin(angle)
 
 
 def home():
@@ -62,22 +72,24 @@ def home():
     clock = font("Doto-Bold.ttf", S * 0.068)
     draw.text((S / 2, S * 0.14), "10:08", font=clock, fill=DIM, anchor="ms")
     entries = [("nihil", "Deck", DIM), ("Alarm", None, None), ("Calendar", None, None), ("Settings", None, None), ("Timer", None, None)]
-    middle, row = S / 2 + S * 0.05, S * 0.15
+    middle, row = S / 2 + S * 0.05, max(S * 0.15, S * 48 / DP)
     for i, (title, note, led) in enumerate(entries):
         y = middle + i * row
+        if y - S * 0.06 < S * 0.17 or y > S + row:
+            continue
         distance = abs(y - middle) / row
         near = max(0.0, min(1.0, 1 - distance))
-        alpha = max(40, min(255, round(255 * (1 - distance / 3.4))))
         face = font("SpaceGrotesk-Medium.ttf" if near > 0.5 else "SpaceGrotesk-Regular.ttf", S * (0.0625 + 0.0155 * near))
-        colour = fade(INK if near > 0.5 else DIM, alpha)
         width = draw.textlength(title, font=face)
         space = S * 0.05 if led else 0
         left = S / 2 - (width + space) / 2
         if led:
-            dot(draw, left + S * 0.012, y - face.size * 0.32, S * 0.012, fade(led, alpha))
-        draw.text((left + space, y), title, font=face, fill=colour, anchor="ls")
+            dot(draw, left + S * 0.012, y - face.size * 0.32, S * 0.012, led)
+        draw.text((left + space, y), title, font=face, fill=shade(distance), anchor="ls")
         if note and near > 0.5:
             draw.text((S / 2, y + S * 0.052 * 1.3), note, font=font("SpaceMono-Regular.ttf", S * 0.052), fill=MUTED, anchor="ms")
+    for i in range(11, 19):
+        dot(draw, *edge(i), S * 0.0075, INK if i == 11 else OFF)
     return img
 
 
@@ -121,11 +133,11 @@ def deck(level=40, playing=True, caffeine=True, night=False):
     digits, unit = font("Doto-Bold.ttf", S * 0.07), font("SpaceMono-Regular.ttf", S * 0.052)
     number, percent = str(level), "%"
     left = cx - (draw.textlength(number, font=digits) + draw.textlength(percent, font=unit)) / 2
-    draw.text((left, cy + S * 0.19), number, font=digits, fill=INK, anchor="ls")
-    draw.text((left + draw.textlength(number, font=digits), cy + S * 0.19), percent, font=unit, fill=MUTED, anchor="ls")
-    y = cy + S * 0.305
-    r = S * 0.058
-    for x, which in ((cx - S * 0.16, "caffeine"), (cx, "night"), (cx + S * 0.16, "lock")):
+    draw.text((left, cy + S * 0.2), number, font=digits, fill=INK, anchor="ls")
+    draw.text((left + draw.textlength(number, font=digits), cy + S * 0.2), percent, font=unit, fill=MUTED, anchor="ls")
+    y = cy + S * 0.32
+    r = S * 0.068
+    for x, which in ((cx - S * 0.2, "caffeine"), (cx, "night"), (cx + S * 0.2, "lock")):
         lit = {"caffeine": caffeine, "night": night}.get(which, False)
         key(x, y, r, lit)
         g = r * 0.5

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Keys and rows are at least 48 dp to the touch: the deck's keys each take their share of
+  their row, the one in the middle 48 dp across, the three under the volume larger and further
+  apart, and each row of the list is 48 dp, so a small watch shows fewer of them. Nothing in
+  the list is drawn or opened under the time.
+- The list steps down the greys row by row, ink, dim, muted and faint, instead of fading, and
+  only the rows still at 4.5:1 or more open.
+- The network test follows the round screen: each row as wide as the screen is where it
+  shows, all four rows in sight as it opens, and a LED on the right edge that says where it
+  stands while there is more, as in the list.
+- No line that only explains: the network test no longer says to tap or to turn.
 - The watch's greys are the desktop's again: muted is #858585, and faint, code, the sizes of
   text and dots, the radii, the spacing and the desktop's curve are in `ui/Nihil.kt`, which the
   renders of `tools/screens.py` now read. The list's steps of the bezel and its snaps follow

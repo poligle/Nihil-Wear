@@ -3,7 +3,6 @@
     <!-- La prueba de red -->
     <string name="probe_title">Prueba de red</string>
     <string name="probe_measuring">Midiendo…</string>
-    <string name="probe_again">Toca para medir otra vez</string>
     <string name="probe_unpaired">Sin emparejar</string>
     <string name="probe_pairing">Emparejando con %1$s…</string>
     <string name="probe_pair_wrong">%1$s no ha aceptado el código: vuelve a invitar al reloj</string>
@@ -36,7 +35,6 @@
 
     <!-- El bisel o la corona -->
     <string name="rotary">Bisel o corona</string>
-    <string name="rotary_hint">Gíralo</string>
     <string name="rotary_ok">Llega a esta app</string>
 
     <!-- Inicio -->

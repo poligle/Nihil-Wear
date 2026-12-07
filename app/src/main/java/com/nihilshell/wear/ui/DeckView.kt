@@ -145,16 +145,16 @@ class DeckView(context: Context) : View(context) {
 
         // The music's keys.
         keys.clear()
-        key(canvas, "previous", cx - size * 0.2f, cy + size * 0.03f, size * 0.062f, size)
-        key(canvas, "toggle", cx, cy + size * 0.03f, size * 0.085f, size)
-        key(canvas, "next", cx + size * 0.2f, cy + size * 0.03f, size * 0.062f, size)
+        key(canvas, "previous", cx - size * 0.2f, cy + size * MUSIC, size * 0.062f, size)
+        key(canvas, "toggle", cx, cy + size * MUSIC, size * 0.085f, size)
+        key(canvas, "next", cx + size * 0.2f, cy + size * MUSIC, size * 0.062f, size)
 
-        volume(canvas, size, cx, cy + size * 0.19f)
+        volume(canvas, size, cx, cy + size * 0.2f)
 
         // The computer's caffeine, night light and lock.
-        key(canvas, "caffeine", cx - size * 0.16f, cy + size * 0.305f, size * 0.058f, size)
-        key(canvas, "night", cx, cy + size * 0.305f, size * 0.058f, size)
-        key(canvas, "lock", cx + size * 0.16f, cy + size * 0.305f, size * 0.058f, size)
+        key(canvas, "caffeine", cx - size * 0.2f, cy + size * SWITCHES, size * 0.068f, size)
+        key(canvas, "night", cx, cy + size * SWITCHES, size * 0.068f, size)
+        key(canvas, "lock", cx + size * 0.2f, cy + size * SWITCHES, size * 0.068f, size)
     }
 
     /** The volume: its number in dots and its unit as the language writes it, or muted. */
@@ -295,8 +295,23 @@ class DeckView(context: Context) : View(context) {
 
     override fun performClick(): Boolean = super.performClick()
 
-    private fun hit(x: Float, y: Float): String? =
-        keys.entries.firstOrNull { (_, key) -> hypot(x - key[0], y - key[1]) <= key[2] * 1.35f }?.key
+    /**
+     * The key a touch is for: each row of keys is a band across the screen, and
+     * each key has its share of it, the one in the middle at least 48 dp wide.
+     */
+    private fun hit(x: Float, y: Float): String? {
+        val size = min(width, height).toFloat()
+        val dy = (y - height / 2f) / size
+        val row = when {
+            dy >= MUSIC - 0.135f && dy < MUSIC + 0.115f -> MUSIC_KEYS
+            dy >= SWITCHES - 0.105f -> SWITCH_KEYS
+            else -> return null
+        }
+        val at = row.mapNotNull { keys[it] }
+        if (at.size != row.size) return null
+        val bounds = Fit.cells(FloatArray(at.size) { at[it][0] }, FloatArray(at.size) { at[it][2] }, Nihil.dp(context, 48f))
+        return row[Fit.cell(x, bounds)]
+    }
 
     /** The bezel or the crown: the volume, a step at a time, each with a tick. */
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
@@ -315,6 +330,10 @@ class DeckView(context: Context) : View(context) {
         private const val STEP = 1f
         private const val SAY = 2500L
         private const val LEDS = Edge.LEDS
+        private const val MUSIC = 0.03f
+        private const val SWITCHES = 0.32f
+        private val MUSIC_KEYS = listOf("previous", "toggle", "next")
+        private val SWITCH_KEYS = listOf("caffeine", "night", "lock")
         private const val DASH = "—"
     }
 }
