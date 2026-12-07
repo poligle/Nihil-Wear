@@ -2,6 +2,7 @@ package com.nihilshell.wear.deck
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.os.SystemClock
 import com.nihilshell.wear.core.Http
 import com.nihilshell.wear.core.Ipv4
 import com.nihilshell.wear.core.TlsPipe
@@ -57,6 +58,7 @@ class Deck(private val context: Context, val computer: Computer, private val tok
     private var link: Link? = null
     private var line: Line? = null
     private var wifi: Wifi? = null
+    private var wifiMissed = 0L
     private var overBluetooth = false
     private var closed = false
 
@@ -118,12 +120,27 @@ class Deck(private val context: Context, val computer: Computer, private val tok
                 return it
             }
         }
-        val asked = wifi ?: Wifi(connectivity).also { wifi = it }
-        val network = asked.await() ?: throw IOException("unreachable")
+        val asked = wifi() ?: throw IOException("unreachable")
+        val network = asked.await()
+        if (network == null) {
+            if (asked.spent) {
+                asked.close()
+                wifi = null
+                wifiMissed = SystemClock.elapsedRealtime()
+            }
+            throw IOException("unreachable")
+        }
         val overWifi = Link(network, computer.port, computer.pin)
         val opened = reach(overWifi) ?: throw IOException("unreachable")
         link = overWifi
         return opened
+    }
+
+    /** Wi-Fi asked for, or asked again a while after the last request for it ran out. */
+    private fun wifi(): Wifi? {
+        wifi?.let { return it }
+        if (wifiMissed != 0L && SystemClock.elapsedRealtime() - wifiMissed < WIFI_AGAIN) return null
+        return Wifi(connectivity).also { wifi = it }
     }
 
     /** A connection over [way] to the address that answered last, or to the next that does. */
@@ -165,5 +182,9 @@ class Deck(private val context: Context, val computer: Computer, private val tok
         overBluetooth = false
         wifi?.close()
         wifi = null
+    }
+
+    private companion object {
+        const val WIFI_AGAIN = 30_000L
     }
 }

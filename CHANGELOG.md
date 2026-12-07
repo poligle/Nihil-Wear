@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Wi-Fi for the deck: when none comes in time it is asked for again half a minute later, and
+  when it goes and comes back the deck follows the new one, both without leaving the screen.
 - The deck asks for the computer's state one request at a time, the next once this one is
   answered, and lets go of a tap that waited too long behind it: away from the computer, a turn
   of the bezel no longer arrives in a burst when it comes back. Once the deck closes nothing
