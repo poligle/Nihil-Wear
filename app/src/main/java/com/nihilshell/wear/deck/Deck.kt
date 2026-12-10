@@ -121,6 +121,8 @@ class Deck(private val context: Context, val computer: Computer, private val tok
                 return it
             }
         }
+        // Paired over Bluetooth alone: Wi-Fi would have no address to reach.
+        if (addresses().isEmpty()) throw IOException("unreachable")
         val asked = wifi() ?: throw IOException("unreachable")
         val network = asked.await()
         if (network == null) {

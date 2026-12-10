@@ -38,11 +38,12 @@ class Invitation(val name: String, val hosts: List<String>, val port: Int, val c
             val port = params["port"]?.toIntOrNull() ?: return null
             val code = params["code"].orEmpty()
             val pin = params["pin"].orEmpty()
-            if (hosts.isEmpty() || hosts.any { Ipv4.parse(it) == null }) return null
+            if (hosts.any { Ipv4.parse(it) == null }) return null
             if (port !in 1..65535 || !CODE.matches(code) || !PIN.matches(pin)) return null
             // Over Bluetooth only when the UUID it announces is the one this pin makes.
             val psm = params["psm"]?.toIntOrNull()?.takeIf { it in 0x80..0xFF && params["ble"] == Ble.uuid(pin).toString() }
-            return Invitation(params["name"].orEmpty().ifEmpty { hosts.first() }, hosts, port, code, pin, psm)
+            if (hosts.isEmpty() && psm == null) return null
+            return Invitation(params["name"].orEmpty().ifEmpty { hosts.firstOrNull() ?: "NIHIL" }, hosts, port, code, pin, psm)
         }
 
         // As the deck writes it: Python's urlencode, a space as "+".

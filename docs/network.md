@@ -36,7 +36,11 @@ anyone's. Wireless debugging's own pairing is what makes the shell the computer.
 From there the watch pairs as the phone does
 ([`docs/deck.md`](https://github.com/poligle/Nihil-Shell/blob/nihil/docs/deck.md)): TLS that
 trusts only the certificate of the pin, then the code, for a token of its own, kept encrypted
-with a key that never leaves the Android Keystore. To the computer it is one more device,
+with a key that never leaves the Android Keystore. It tries the ways in the deck's order: the
+default network, Bluetooth straight to the computer, then Wi-Fi asked for. A computer with no
+address to give, on Bluetooth alone, pairs over Bluetooth, once Wear OS has asked for nearby
+devices; with no address, the watch asks for no Wi-Fi to reach it.
+To the computer it is one more device,
 listed in Preferences, Devices, and forgotten there as a phone is.
 
 ## The network test

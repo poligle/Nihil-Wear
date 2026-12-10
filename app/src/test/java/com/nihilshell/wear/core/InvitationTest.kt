@@ -59,6 +59,17 @@ class InvitationTest {
     }
 
     @Test
+    fun aComputerOverBluetoothAloneInvitesWithNoAddress() {
+        val uuid = Ble.uuid(pin)
+        val alone = Invitation.parse(qr.replace("hosts=192.168.1.20,100.64.0.7", "hosts=") + "&ble=$uuid&psm=129")!!
+        assertEquals(emptyList<String>(), alone.hosts)
+        assertEquals(129, alone.psm)
+        assertEquals("nihil", alone.name)
+        assertEquals("NIHIL", Invitation.parse("nihil-deck://pair?v=1&hosts=&port=64445&code=7JTX39F4&pin=$pin&ble=$uuid&psm=129")?.name)
+        assertNull(Invitation.parse(qr.replace("hosts=192.168.1.20,100.64.0.7", "hosts=") + "&ble=00000000-0000-8000-8000-000000000000&psm=129"))
+    }
+
+    @Test
     fun readsAddressesWithoutLookingThemUp() {
         assertArrayEquals(byteArrayOf(192.toByte(), 168.toByte(), 1, 20), Ipv4.parse("192.168.1.20"))
         assertArrayEquals(byteArrayOf(0, 0, 0, 0), Ipv4.parse("0.0.0.0"))

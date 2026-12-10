@@ -9,6 +9,8 @@
     <string name="probe_pair_wrong">%1$s no ha aceptado el código: vuelve a invitar al reloj</string>
     <string name="probe_pair_declined">%1$s no lo ha permitido: vuelve a invitar al reloj</string>
     <string name="probe_pair_wait">Demasiados intentos: espera un minuto</string>
+    <string name="probe_pair_permission">Sin permiso para dispositivos cercanos</string>
+    <string name="probe_pair_off">El Bluetooth está apagado</string>
     <string name="probe_pair_unreachable">%1$s no responde, ni por Bluetooth ni por Wi-Fi</string>
 
     <!-- Los caminos al ordenador -->
@@ -32,6 +34,7 @@
     <string name="error_unavailable">No se ha conectado ninguna Wi-Fi</string>
     <string name="error_network">Sin red</string>
     <string name="error_not_found">No lo encuentra</string>
+    <string name="error_no_address">Sin dirección</string>
     <string name="error_other">Ha fallado: %1$s</string>
 
     <!-- El bisel o la corona -->

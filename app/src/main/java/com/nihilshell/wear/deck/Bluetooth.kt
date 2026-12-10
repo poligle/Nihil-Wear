@@ -15,6 +15,7 @@ import android.content.pm.PackageManager
 import android.os.ParcelUuid
 import android.os.SystemClock
 import com.nihilshell.wear.core.Ble
+import com.nihilshell.wear.core.Http
 import com.nihilshell.wear.core.TlsPipe
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
@@ -56,6 +57,13 @@ object Bluetooth {
     private val clock = Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "nihil-bluetooth").apply { isDaemon = true } }
 
     fun allowed(context: Context): Boolean = PERMISSIONS.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    /** A request on a channel open to the computer, and its answer. */
+    fun ask(pipe: TlsPipe, port: Int, method: String, path: String, body: String? = null): Http.Response {
+        pipe.output.write(Http.request(method, path, HOST, port, null, body))
+        pipe.output.flush()
+        return Http.read(pipe.input)
+    }
 
     /** What the computer says of its Bluetooth ({"psm", "key", "epoch", "uuid"}), if it is a way to it. */
     fun said(ble: JSONObject?, pin: String): Ble.Said? =

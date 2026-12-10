@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A computer on Bluetooth alone, with no address in its invitation, pairs: the watch took
+  such an invitation for none, though the phone pairs with it. The watch pairs the way the
+  deck reaches the computer, the default network, then Bluetooth straight to it, then Wi-Fi
+  asked for, and with an invitation over Bluetooth alone Wear OS asks for nearby devices
+  first. With no address Wi-Fi isn't asked for: not by the deck, not to pair, and in the test
+  the default network and Wi-Fi say No address; a pairing over Bluetooth with nearby devices
+  not allowed, or Bluetooth off, says so.
 - Over Bluetooth the computer goes by a UUID that changes every 15 minutes with its address,
   made from a key it gives only to paired devices, inside TLS: whoever has seen it once no
   longer knows the laptop again. The watch keeps the key encrypted as the token, takes the

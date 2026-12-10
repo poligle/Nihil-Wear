@@ -20,6 +20,7 @@ import com.nihilshell.wear.R
 import com.nihilshell.wear.core.Mdns
 import com.nihilshell.wear.core.Report
 import com.nihilshell.wear.core.Way
+import com.nihilshell.wear.probe.Probe
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -167,6 +168,7 @@ class ProbeView(context: Context) : View(context) {
 
     private fun way(canvas: Canvas, size: Float, cx: Float, y: Float, way: Way?, label: String): Float {
         if (way == null) return row(canvas, size, cx, y, Nihil.OFF, label, null, false, null, false)
+        if (way.error == Probe.NO_ADDRESS) return row(canvas, size, cx, y, Nihil.OFF, label, null, false, error(way.error), false)
         val cold = way.cold ?: return row(canvas, size, cx, y, Nihil.SIGNAL, label, null, false, error(way.error), true)
         if (way.error != null) return row(canvas, size, cx, y, Nihil.SIGNAL, label, cold, true, error(way.error), true)
         val warm = way.warm ?: cold
@@ -313,6 +315,8 @@ class ProbeView(context: Context) : View(context) {
                     "wrong" -> R.string.probe_pair_wrong
                     "declined" -> R.string.probe_pair_declined
                     "wait" -> R.string.probe_pair_wait
+                    "permission" -> R.string.probe_pair_permission
+                    "off" -> R.string.probe_pair_off
                     else -> R.string.probe_pair_unreachable
                 },
                 name,
@@ -344,6 +348,7 @@ class ProbeView(context: Context) : View(context) {
         "unavailable" -> context.getString(R.string.error_unavailable)
         "network" -> context.getString(R.string.error_network)
         "not-found" -> context.getString(R.string.error_not_found)
+        Probe.NO_ADDRESS -> context.getString(R.string.error_no_address)
         else -> context.getString(R.string.error_other, reason ?: "?")
     }
 

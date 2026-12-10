@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
+import com.nihilshell.wear.core.Invitation
+import com.nihilshell.wear.deck.Bluetooth
+import com.nihilshell.wear.deck.DeckStore
 import com.nihilshell.wear.probe.Live
 import com.nihilshell.wear.ui.ProbeView
 
@@ -29,13 +32,27 @@ class ProbeActivity : Activity() {
         }
         setContentView(view)
         Live.watcher = watcher
-        measure()
+        if (!askForBluetooth()) measure()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        measure()
+        if (!askForBluetooth()) measure()
+    }
+
+    /** An invitation over Bluetooth alone: Wear OS's question for nearby devices first, once. */
+    private fun askForBluetooth(): Boolean {
+        val store = DeckStore.get(this)
+        val invitation = store.invitation?.let { Invitation.parse(it) } ?: return false
+        if (invitation.hosts.isNotEmpty() || invitation.psm == null || store.askedBluetooth || Bluetooth.allowed(this)) return false
+        store.askedBluetooth = true
+        requestPermissions(Bluetooth.PERMISSIONS, REQUEST_BLUETOOTH)
+        return true
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode == REQUEST_BLUETOOTH) measure()
     }
 
     override fun onResume() {
@@ -64,5 +81,9 @@ class ProbeActivity : Activity() {
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
+    }
+
+    private companion object {
+        const val REQUEST_BLUETOOTH = 3
     }
 }

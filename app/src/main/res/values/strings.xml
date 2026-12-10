@@ -11,6 +11,8 @@
     <string name="probe_pair_wrong">%1$s didn’t take the code: invite the watch again</string>
     <string name="probe_pair_declined">%1$s didn’t allow it: invite the watch again</string>
     <string name="probe_pair_wait">Too many tries: wait a minute</string>
+    <string name="probe_pair_permission">No permission for nearby devices</string>
+    <string name="probe_pair_off">Bluetooth is off</string>
     <string name="probe_pair_unreachable">%1$s doesn’t answer, on Bluetooth or on Wi-Fi</string>
 
     <!-- The ways to the computer -->
@@ -36,6 +38,7 @@
     <string name="error_unavailable">No Wi-Fi came up</string>
     <string name="error_network">No network</string>
     <string name="error_not_found">Not found</string>
+    <string name="error_no_address">No address</string>
     <string name="error_other">Failed: %1$s</string>
 
     <!-- The bezel or the crown -->

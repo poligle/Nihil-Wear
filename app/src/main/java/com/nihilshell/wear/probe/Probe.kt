@@ -1,5 +1,6 @@
 package com.nihilshell.wear.probe
 
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -8,6 +9,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.provider.Settings
+import com.nihilshell.wear.core.Ble
 import com.nihilshell.wear.core.Http
 import com.nihilshell.wear.core.Invitation
 import com.nihilshell.wear.core.Ipv4
@@ -52,10 +54,24 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
         report = report.copy(computer = computer.name)
         publish()
 
+        // Paired over Bluetooth alone: no address for the default network or Wi-Fi to reach.
+        val addressed = addresses(computer).isNotEmpty()
         val active = connectivity.activeNetwork
-        report = report.copy(default = if (active == null) Way("none", error = "network") else measure(active, label(active), null, computer, token))
+        report = report.copy(
+            default = when {
+                active == null -> Way("none", error = "network")
+                !addressed -> Way(label(active), error = NO_ADDRESS)
+                else -> measure(active, label(active), null, computer, token)
+            },
+        )
         publish()
 
+        if (!addressed) {
+            report = report.copy(wifi = Way("wifi", error = NO_ADDRESS))
+            publish()
+            report = report.copy(mdns = discover(null))
+            return finish("done")
+        }
         Wifi(connectivity).use { wifi ->
             val network = wifi.await()
             if (network == null) {
@@ -76,18 +92,22 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
         report = report.copy(computer = invitation.name, pairing = "pairing")
         publish()
         val addresses = invitation.hosts.mapNotNull { address(it) }
-        var outcome = connectivity.activeNetwork?.let { pairOver(it, invitation, addresses) } ?: UNREACHABLE
-        if (outcome == UNREACHABLE) {
-            outcome = Wifi(connectivity).use { wifi -> wifi.await()?.let { pairOver(it, invitation, addresses) } ?: UNREACHABLE }
+        val network = connectivity.activeNetwork
+        var outcome = if (network != null && addresses.isNotEmpty()) pairOver(network, invitation, addresses) else UNREACHABLE
+        if (outcome == UNREACHABLE) outcome = pairOverAir(invitation)
+        // Wi-Fi only with an address to reach; Bluetooth's own reason stays if it doesn't either.
+        if (outcome in UNTRIED && addresses.isNotEmpty()) {
+            val overWifi = Wifi(connectivity).use { wifi -> wifi.await()?.let { pairOver(it, invitation, addresses) } ?: UNREACHABLE }
+            if (overWifi != UNREACHABLE) outcome = overWifi
         }
-        // The code pairs once and for five minutes: only an unreachable computer, or one
-        // that asks to wait, leaves it worth another try.
-        if (outcome != UNREACHABLE && outcome != "wait") store.invitation = null
+        // The code pairs once and for five minutes: an unreachable computer, one that asks
+        // to wait, or Bluetooth not allowed or off on the watch leave it worth another try.
+        if (outcome !in UNTRIED && outcome != "wait") store.invitation = null
         report = report.copy(pairing = outcome)
         return outcome == "paired"
     }
 
-    /** "paired", or why not: wrong, declined, wait (docs/deck.md, Errors) or unreachable. */
+    /** "paired", or why not: wrong, declined, wait (docs/deck.md, Errors), unreachable, or permission or off for Bluetooth. */
     private fun pairOver(network: Network, invitation: Invitation, addresses: List<InetAddress>): String {
         val link = Link(network, invitation.port, invitation.pin)
         for (address in addresses) {
@@ -98,16 +118,7 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
             }
             try {
                 if (link.ask(open, "GET", "/v1/hello").status != 200) continue
-                val body = JSONObject().put("code", invitation.code).put("device", deviceName(context)).put("ble", 2).toString()
-                val reply = link.ask(open, "POST", "/v1/pair", body = body)
-                val json = runCatching { JSONObject(reply.text) }.getOrNull()
-                if (reply.status != 200 || json == null) return json?.optString("error")?.takeIf { it.isNotEmpty() } ?: UNREACHABLE
-                val name = json.optString("name").ifEmpty { invitation.name }
-                val said = Bluetooth.said(json.optJSONObject("ble"), invitation.pin)
-                val psm = if (json.has("ble")) said?.psm else invitation.psm
-                val skew = Http.date(reply.headers)?.let { it - System.currentTimeMillis() } ?: 0
-                store.save(Computer(name, invitation.pin, invitation.port, invitation.hosts, open.host, json.optString("device"), psm, said?.key, skew), json.getString("token"))
-                return "paired"
+                return paired(invitation, link.ask(open, "POST", "/v1/pair", body = body(invitation)), open.host)
             } catch (e: Exception) {
                 continue
             } finally {
@@ -115,6 +126,38 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
             }
         }
         return UNREACHABLE
+    }
+
+    /** Over Bluetooth straight to the computer, when its invitation says it is on it: the same two requests. */
+    private fun pairOverAir(invitation: Invitation): String {
+        val psm = invitation.psm ?: return UNREACHABLE
+        if (!Bluetooth.allowed(context)) return "permission"
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter == null || !adapter.isEnabled) return "off"
+        val pipe = Bluetooth.open(context, Ble.Beacon(invitation.pin), psm) ?: return UNREACHABLE
+        return try {
+            pipe.idle(Link.READ_TIMEOUT.toLong())
+            if (Bluetooth.ask(pipe, invitation.port, "GET", "/v1/hello").status != 200) return UNREACHABLE
+            paired(invitation, Bluetooth.ask(pipe, invitation.port, "POST", "/v1/pair", body(invitation)), null)
+        } catch (e: Exception) {
+            UNREACHABLE
+        } finally {
+            pipe.close()
+        }
+    }
+
+    private fun body(invitation: Invitation) = JSONObject().put("code", invitation.code).put("device", deviceName(context)).put("ble", 2).toString()
+
+    /** What the computer answered to the code: kept with its token when it paired, or why not. */
+    private fun paired(invitation: Invitation, reply: Http.Response, host: String?): String {
+        val json = runCatching { JSONObject(reply.text) }.getOrNull()
+        if (reply.status != 200 || json == null) return json?.optString("error")?.takeIf { it.isNotEmpty() } ?: UNREACHABLE
+        val name = json.optString("name").ifEmpty { invitation.name }
+        val said = Bluetooth.said(json.optJSONObject("ble"), invitation.pin)
+        val psm = if (json.has("ble")) said?.psm else invitation.psm
+        val skew = Http.date(reply.headers)?.let { it - System.currentTimeMillis() } ?: 0
+        store.save(Computer(name, invitation.pin, invitation.port, invitation.hosts, host, json.optString("device"), psm, said?.key, skew), json.getString("token"))
+        return "paired"
     }
 
     // --- The rounds ------------------------------------------------------------------
@@ -263,6 +306,8 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
         const val MDNS_TIMEOUT = 6000L
         const val SERVICE = "_nihil-deck._tcp"
         private const val UNREACHABLE = "unreachable"
+        const val NO_ADDRESS = "no-address"
+        private val UNTRIED = setOf(UNREACHABLE, "permission", "off")
     }
 }
 
