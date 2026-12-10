@@ -11,7 +11,7 @@
     <string name="probe_pair_wait">Demasiados intentos: espera un minuto</string>
     <string name="probe_pair_permission">Sin permiso para dispositivos cercanos</string>
     <string name="probe_pair_off">El Bluetooth está apagado</string>
-    <string name="probe_pair_unreachable">%1$s no responde, ni por Bluetooth ni por Wi-Fi</string>
+    <string name="probe_pair_unreachable">%1$s no responde ni por Bluetooth ni por Wi-Fi</string>
 
     <!-- Los caminos al ordenador -->
     <string name="net_default">Red por defecto</string>
@@ -46,7 +46,7 @@
     <string name="home_pair">Emparejar con un ordenador</string>
 
     <!-- El deck -->
-    <string name="deck_nothing">No suena nada</string>
+    <string name="deck_nothing">Nada sonando</string>
     <string name="deck_muted">Silenciado</string>
     <string name="deck_volume_level">%1$d %%</string>
     <string name="deck_volume">Volumen</string>
@@ -59,10 +59,10 @@
     <string name="deck_lock">Bloquear</string>
     <string name="deck_locked">%1$s está bloqueado</string>
     <string name="deck_unreachable">%1$s no responde</string>
-    <string name="deck_failed">%1$s no lo ha hecho</string>
+    <string name="deck_failed">%1$s no lo ha aceptado</string>
     <string name="deck_forgotten">%1$s ha olvidado este reloj</string>
 
-    <!-- La luz en el borde -->
-    <string name="halo_service_label">Luz de NIHIL</string>
-    <string name="halo_service_description">La luz en el borde para las notificaciones, las llamadas, la batería baja y el cargador, sobre cualquier pantalla. No lee nada de la pantalla.</string>
+    <!-- La luz del borde -->
+    <string name="halo_service_label">Luz del borde de NIHIL</string>
+    <string name="halo_service_description">La luz del borde para las notificaciones, las llamadas, la batería baja y el cargador, sobre cualquier pantalla. No lee nada de la pantalla.</string>
 </resources>

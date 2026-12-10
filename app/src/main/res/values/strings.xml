@@ -13,7 +13,7 @@
     <string name="probe_pair_wait">Too many tries: wait a minute</string>
     <string name="probe_pair_permission">No permission for nearby devices</string>
     <string name="probe_pair_off">Bluetooth is off</string>
-    <string name="probe_pair_unreachable">%1$s doesn’t answer, on Bluetooth or on Wi-Fi</string>
+    <string name="probe_pair_unreachable">%1$s doesn’t answer over Bluetooth or Wi-Fi</string>
 
     <!-- The ways to the computer -->
     <string name="net_default">Default network</string>
@@ -51,7 +51,7 @@
     <string name="home_pair_note" translatable="false">nihil watch</string>
 
     <!-- The deck -->
-    <string name="deck_nothing">Nothing plays</string>
+    <string name="deck_nothing">Nothing playing</string>
     <string name="deck_muted">Muted</string>
     <string name="deck_volume_level">%1$d%%</string>
     <string name="deck_volume">Volume</string>
@@ -64,10 +64,10 @@
     <string name="deck_lock">Lock</string>
     <string name="deck_locked">%1$s is locked</string>
     <string name="deck_unreachable">%1$s doesn’t answer</string>
-    <string name="deck_failed">%1$s didn’t do it</string>
+    <string name="deck_failed">%1$s didn’t take it</string>
     <string name="deck_forgotten">%1$s forgot this watch</string>
 
     <!-- The light on the edge -->
-    <string name="halo_service_label">NIHIL’s light</string>
+    <string name="halo_service_label">NIHIL light on the edge</string>
     <string name="halo_service_description">The light on the edge for notifications, calls, a low battery and the charger, over any screen. It reads nothing on the screen.</string>
 </resources>

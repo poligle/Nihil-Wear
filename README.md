@@ -7,7 +7,7 @@
 
 <p align="center"><i>ex nihilo</i></p>
 
-<p align="center">A monochrome, dot-matrix launcher for Wear OS</p>
+<p align="center">A monochrome, dot-matrix watch face and deck for Wear OS</p>
 
 <p align="center">
   <a href="https://nihilshell.com/wear/">Website</a> &nbsp;&nbsp;&nbsp;

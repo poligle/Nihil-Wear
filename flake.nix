@@ -1,5 +1,5 @@
 {
-  description = "NIHIL for Wear OS: a monochrome, dot-matrix launcher for the watch";
+  description = "NIHIL for Wear OS: a monochrome, dot-matrix watch face and deck";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 

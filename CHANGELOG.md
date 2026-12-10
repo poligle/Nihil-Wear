@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The watch calls things as the phone and the desktop do: Nothing playing, didn’t take it
+  when the computer turns a key down, doesn’t answer over Bluetooth or Wi-Fi, and NIHIL light
+  on the edge (Luz del borde de NIHIL) for its service in Accessibility. The README calls it a
+  watch face and deck, not a launcher: Wear OS keeps its own.
 - A computer on Bluetooth alone, with no address in its invitation, pairs: the watch took
   such an invitation for none, though the phone pairs with it. The watch pairs the way the
   deck reaches the computer, the default network, then Bluetooth straight to it, then Wi-Fi
