@@ -97,12 +97,22 @@ pretty() {
             elif .cold == null then "\($name): \(.error // "failed")"
             else "\($name): first \(.cold | ms), then \(.warm | ms), with the token \(.state | ms)"
                 + (if .waited != null then ", Wi-Fi up in \(.waited) ms" else "" end)
-                + ", at \(.address)"
+                + (if .address != null then ", at \(.address)" else "" end)
                 + (if .error != null then ", but \(.error)" else "" end)
+            end;
+        def air:
+            if . == null then "Bluetooth to the computer: not on it"
+            else way("Bluetooth to the computer")
+                + (if .air == null then "" else
+                    ", found in \(.air.found) ms at \(.air.rssi) dBm (PHY \(.air.phy))"
+                    + (if .air.send != null then ", packets of \(.air.send) bytes out and \(.air.receive) in" else "" end)
+                    + (if .air.down != null then ", \(.air.down) kbit/s down and \(.air.up // "-") up" else "" end)
+                  end)
             end;
         "\(.computer // "No computer"), from \(.device) (API \(.sdk)): \(.state)"
             + (if .pairing != null and .pairing != "paired" then ", pairing \(.pairing)" else "" end),
         "  " + (.default | way("Default network (\(.network // "?"))")),
+        "  " + (.ble | air),
         "  " + (.wifi | way("Wi-Fi asked for")),
         "  mDNS (\(.mdns.network // "-")): "
             + (if .mdns == null then "not tried"

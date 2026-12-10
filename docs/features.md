@@ -15,9 +15,10 @@
   notification; twice and in red for a call, an alarm or a battery running low (15, 10 and
   5 %); two lights climbing from the bottom when the charger goes in. Over any screen, the face
   too, with notification access and NIHIL's accessibility service (`tools/watch halo`).
-- **The network test.** How the watch reaches the computer: over the phone's Bluetooth and over
-  Wi-Fi, each with a new connection and again on the same one, and how long mDNS takes to find
-  it. Its report also comes out over adb.
+- **The network test.** How the watch reaches the computer: over the phone's Bluetooth, over
+  Bluetooth straight to the computer with its speed down and up, and over Wi-Fi, each with a new
+  connection and again on the same one, and how long mDNS takes to find it. Its report also
+  comes out over adb.
 
 Wear OS keeps its own launcher: NIHIL opens from its face, from its icon, or from a button where
 the watch lets you choose one.

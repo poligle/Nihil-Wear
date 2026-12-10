@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The network test measures Bluetooth straight to the computer, between the default network
+  and Wi-Fi: how long one look takes to find it and its signal, three rounds on LE channels of
+  their own, the state, and the speed down and up with the computer's /v1/probe (Nihil-Shell),
+  in a Speed row under it. The report from tools/watch probe also has its PHY and the most a
+  packet of the channel carries. The test asks for nearby devices with any computer on
+  Bluetooth, not only one invited over Bluetooth alone.
 - The watch calls things as the phone and the desktop do: Nothing playing, didn’t take it
   when the computer turns a key down, doesn’t answer over Bluetooth or Wi-Fi, and NIHIL light
   on the edge (Luz del borde de NIHIL) for its service in Accessibility. The README calls it a

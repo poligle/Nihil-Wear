@@ -10,10 +10,29 @@ data class Round(val connect: Long, val handshake: Long, val hello: Long, val ag
 }
 
 /**
+ * Bluetooth straight to the computer: how long the look took to find it, its
+ * signal (dBm) and PHY, the most a packet of the channel carries each way, and
+ * the speed down and up, in kbit/s.
+ */
+data class Air(
+    val found: Long,
+    val rssi: Int,
+    val phy: Int,
+    val send: Int? = null,
+    val receive: Int? = null,
+    val down: Long? = null,
+    val up: Long? = null,
+) {
+    fun json(): String =
+        "{\"found\":$found,\"rssi\":$rssi,\"phy\":$phy,\"send\":${send ?: "null"},\"receive\":${receive ?: "null"}," +
+            "\"down\":${Json.number(down)},\"up\":${Json.number(up)}}"
+}
+
+/**
  * One way to the computer: the network it went over, how long that network
  * took to come up when it was asked for, the address that answered, its
  * rounds, a request with the token on top ([state], the computer's own work
- * included), and why it stopped, if it did.
+ * included), and why it stopped, if it did; over Bluetooth, [air] too.
  */
 data class Way(
     val network: String,
@@ -22,9 +41,13 @@ data class Way(
     val rounds: List<Round> = emptyList(),
     val state: Long? = null,
     val error: String? = null,
+    val air: Air? = null,
 ) {
     val cold: Long? get() = median(rounds.map { it.cold })
     val warm: Long? get() = median(rounds.map { it.again })
+
+    /** Not measured yet: a way the test will take, shown before it does. */
+    val pending: Boolean get() = rounds.isEmpty() && error == null
 
     fun json(): String = buildString {
         append("{\"network\":").append(Json.quote(network))
@@ -42,7 +65,9 @@ data class Way(
             append(",\"hello\":").append(round.hello)
             append(",\"again\":").append(round.again).append('}')
         }
-        append("]}")
+        append(']')
+        if (air != null) append(",\"air\":").append(air.json())
+        append('}')
     }
 }
 
@@ -66,6 +91,7 @@ data class Report(
     val computer: String? = null,
     val pairing: String? = null,
     val default: Way? = null,
+    val ble: Way? = null,
     val wifi: Way? = null,
     val mdns: Mdns? = null,
     val rotary: Int = 0,
@@ -79,6 +105,7 @@ data class Report(
         append(",\"computer\":").append(Json.quote(computer))
         append(",\"pairing\":").append(Json.quote(pairing))
         append(",\"default\":").append(default?.json() ?: "null")
+        append(",\"ble\":").append(ble?.json() ?: "null")
         append(",\"wifi\":").append(wifi?.json() ?: "null")
         append(",\"mdns\":").append(mdns?.json() ?: "null")
         append(",\"rotary\":").append(rotary).append('}')

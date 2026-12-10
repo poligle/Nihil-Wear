@@ -27,15 +27,23 @@ object Http {
     /** A request's bytes: its head and, when there is one, its JSON body. */
     fun request(method: String, path: String, host: String, port: Int, token: String? = null, body: String? = null): ByteArray {
         val content = body?.toByteArray(Charsets.UTF_8)
+        val bytes = head(method, path, host, port, token, content?.let { "application/json" to it.size })
+        return if (content == null) bytes else bytes + content
+    }
+
+    /** The head of a POST whose body of [length] bytes follows it, sent as it goes. */
+    fun upload(path: String, host: String, port: Int, token: String?, length: Int): ByteArray =
+        head("POST", path, host, port, token, "application/octet-stream" to length)
+
+    private fun head(method: String, path: String, host: String, port: Int, token: String?, content: Pair<String, Int>?): ByteArray {
         val head = StringBuilder()
             .append(method).append(' ').append(path).append(" HTTP/1.1\r\n")
             .append("Host: ").append(if (host.contains(':')) "[$host]" else host).append(':').append(port).append("\r\n")
             .append("Connection: keep-alive\r\n")
         if (token != null) head.append("Authorization: Bearer ").append(token).append("\r\n")
-        if (content != null) head.append("Content-Type: application/json\r\nContent-Length: ").append(content.size).append("\r\n")
+        if (content != null) head.append("Content-Type: ").append(content.first).append("\r\nContent-Length: ").append(content.second).append("\r\n")
         head.append("\r\n")
-        val bytes = head.toString().toByteArray(Charsets.US_ASCII)
-        return if (content == null) bytes else bytes + content
+        return head.toString().toByteArray(Charsets.US_ASCII)
     }
 
     /**

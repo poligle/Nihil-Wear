@@ -160,6 +160,10 @@ class ProbeView(context: Context) : View(context) {
         y = line(canvas, now?.computer.orEmpty(), fonts.sansMedium, Nihil.text(context, size, 0.068f), Nihil.INK, size, cx, y + size * 0.01f)
         y += size * 0.02f
         y = way(canvas, size, cx, y, now?.default, network(now?.default?.network))
+        now?.ble?.let {
+            y = way(canvas, size, cx, y, it, context.getString(R.string.net_bluetooth))
+            y = speed(canvas, size, cx, y, it)
+        }
         y = way(canvas, size, cx, y, now?.wifi, context.getString(R.string.net_wifi))
         y = mdns(canvas, size, cx, y, now?.mdns)
         y = turns(canvas, size, cx, y)
@@ -167,30 +171,46 @@ class ProbeView(context: Context) : View(context) {
     }
 
     private fun way(canvas: Canvas, size: Float, cx: Float, y: Float, way: Way?, label: String): Float {
-        if (way == null) return row(canvas, size, cx, y, Nihil.OFF, label, null, false, null, false)
-        if (way.error == Probe.NO_ADDRESS) return row(canvas, size, cx, y, Nihil.OFF, label, null, false, error(way.error), false)
-        val cold = way.cold ?: return row(canvas, size, cx, y, Nihil.SIGNAL, label, null, false, error(way.error), true)
-        if (way.error != null) return row(canvas, size, cx, y, Nihil.SIGNAL, label, cold, true, error(way.error), true)
+        val ms = context.getString(R.string.unit_ms)
+        if (way == null || way.pending) return row(canvas, size, cx, y, Nihil.OFF, label, null, null, null, false)
+        if (way.error == Probe.NO_ADDRESS) return row(canvas, size, cx, y, Nihil.OFF, label, null, null, error(way.error), false)
+        val cold = way.cold ?: return row(canvas, size, cx, y, Nihil.SIGNAL, label, null, null, error(way.error), true)
+        if (way.error != null) return row(canvas, size, cx, y, Nihil.SIGNAL, label, cold, ms, error(way.error), true)
         val warm = way.warm ?: cold
         val waited = way.waited
-        val detail = if (waited != null) context.getString(R.string.detail_wifi, seconds(waited), warm) else context.getString(R.string.detail_warm, warm)
-        return row(canvas, size, cx, y, Nihil.INK, label, cold, true, detail, false)
+        val air = way.air
+        val detail = when {
+            waited != null -> context.getString(R.string.detail_wifi, seconds(waited), warm)
+            air != null -> context.getString(R.string.detail_air, warm, air.rssi)
+            else -> context.getString(R.string.detail_warm, warm)
+        }
+        return row(canvas, size, cx, y, Nihil.INK, label, cold, ms, detail, false)
+    }
+
+    /** How fast Bluetooth straight to the computer is: down in dots, up under it; not there when it wasn't reached. */
+    private fun speed(canvas: Canvas, size: Float, cx: Float, y: Float, ble: Way): Float {
+        val label = context.getString(R.string.probe_speed)
+        val air = ble.air
+        val down = air?.down
+        if (air == null || down == null) return if (ble.pending || ble.cold != null) row(canvas, size, cx, y, Nihil.OFF, label, null, null, null, false) else y
+        val up = air.up?.let { context.getString(R.string.detail_up, it) }
+        return row(canvas, size, cx, y, Nihil.INK, label, down, context.getString(R.string.unit_kbps), up, false)
     }
 
     private fun mdns(canvas: Canvas, size: Float, cx: Float, y: Float, mdns: Mdns?): Float {
         val label = context.getString(R.string.mdns)
-        if (mdns == null) return row(canvas, size, cx, y, Nihil.OFF, label, null, false, null, false)
-        val found = mdns.found ?: return row(canvas, size, cx, y, Nihil.SIGNAL, label, null, false, error(mdns.error), true)
-        return row(canvas, size, cx, y, Nihil.INK, label, found, true, mdns.address, false)
+        if (mdns == null) return row(canvas, size, cx, y, Nihil.OFF, label, null, null, null, false)
+        val found = mdns.found ?: return row(canvas, size, cx, y, Nihil.SIGNAL, label, null, null, error(mdns.error), true)
+        return row(canvas, size, cx, y, Nihil.INK, label, found, context.getString(R.string.unit_ms), mdns.address, false)
     }
 
     /** Whether the bezel or the crown reaches this app: the turns it has had while open. */
     private fun turns(canvas: Canvas, size: Float, cx: Float, y: Float): Float {
         val label = context.getString(R.string.rotary)
         return if (rotary == 0) {
-            row(canvas, size, cx, y, Nihil.OFF, label, 0, false, null, false)
+            row(canvas, size, cx, y, Nihil.OFF, label, 0, null, null, false)
         } else {
-            row(canvas, size, cx, y, Nihil.INK, label, rotary.toLong(), false, context.getString(R.string.rotary_ok), false)
+            row(canvas, size, cx, y, Nihil.INK, label, rotary.toLong(), null, context.getString(R.string.rotary_ok), false)
         }
     }
 
@@ -198,7 +218,7 @@ class ProbeView(context: Context) : View(context) {
      * One row: its LED, its name, its value in dots with its unit after it, and
      * a line under it, the rest of the numbers or, in ink, what went wrong.
      */
-    private fun row(canvas: Canvas, size: Float, cx: Float, y: Float, led: Int, label: String, value: Long?, unit: Boolean, detail: String?, failed: Boolean): Float {
+    private fun row(canvas: Canvas, size: Float, cx: Float, y: Float, led: Int, label: String, value: Long?, unit: String?, detail: String?, failed: Boolean): Float {
         val nameSize = Nihil.text(context, size, 0.0625f)
         val digitSize = Nihil.text(context, size, 0.085f)
         val baseline = y + digitSize
@@ -215,11 +235,10 @@ class ProbeView(context: Context) : View(context) {
             x -= type.measureText(DASH)
             canvas.drawText(DASH, x, baseline, type)
         } else {
-            if (unit) {
-                val ms = context.getString(R.string.unit_ms)
+            if (unit != null) {
                 pen(fonts.mono, Nihil.text(context, size, 0.052f, Nihil.GLANCE), Nihil.MUTED)
-                x -= type.measureText(ms)
-                canvas.drawText(ms, x, baseline, type)
+                x -= type.measureText(unit)
+                canvas.drawText(unit, x, baseline, type)
                 x -= size * 0.014f
             }
             val digits = value.toString()
@@ -348,6 +367,8 @@ class ProbeView(context: Context) : View(context) {
         "unavailable" -> context.getString(R.string.error_unavailable)
         "network" -> context.getString(R.string.error_network)
         "not-found" -> context.getString(R.string.error_not_found)
+        "permission" -> context.getString(R.string.error_permission)
+        "off" -> context.getString(R.string.error_off)
         Probe.NO_ADDRESS -> context.getString(R.string.error_no_address)
         else -> context.getString(R.string.error_other, reason ?: "?")
     }
@@ -367,6 +388,14 @@ class ProbeView(context: Context) : View(context) {
         fun said(value: Long?, reason: String?): String =
             listOfNotNull(value?.let { "$it $ms" }, if (reason != null || value == null) error(reason) else null).joinToString(", ")
         now.default?.let { parts += network(it.network) + ": " + said(it.cold, it.error) }
+        now.ble?.takeUnless { it.pending }?.let { ble ->
+            parts += context.getString(R.string.net_bluetooth) + ": " + said(ble.cold, ble.error)
+            val air = ble.air
+            if (air?.down != null) {
+                val down = "${air.down} " + context.getString(R.string.unit_kbps)
+                parts += context.getString(R.string.probe_speed) + ": " + listOfNotNull(down, air.up?.let { context.getString(R.string.detail_up, it) }).joinToString(", ")
+            }
+        }
         now.wifi?.let { parts += context.getString(R.string.net_wifi) + ": " + said(it.cold, it.error) }
         now.mdns?.let { parts += context.getString(R.string.mdns) + ": " + said(it.found, it.error) }
         parts += context.getString(R.string.rotary) + ": " + if (rotary == 0) "0" else "$rotary, " + context.getString(R.string.rotary_ok)

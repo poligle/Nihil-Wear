@@ -23,6 +23,9 @@
     <string name="net_none">Sin red</string>
     <string name="detail_warm">Luego %1$d ms</string>
     <string name="detail_wifi">Lista en %1$s s, luego %2$d ms</string>
+    <string name="detail_air">Luego %1$d ms, %2$d dBm</string>
+    <string name="probe_speed">Velocidad</string>
+    <string name="detail_up">Subida %1$d kbit/s</string>
 
     <!-- Lo que ha fallado -->
     <string name="error_timeout">No responde a tiempo</string>
@@ -34,6 +37,8 @@
     <string name="error_unavailable">No se ha conectado ninguna Wi-Fi</string>
     <string name="error_network">Sin red</string>
     <string name="error_not_found">No lo encuentra</string>
+    <string name="error_permission">Sin permiso</string>
+    <string name="error_off">El Bluetooth está apagado</string>
     <string name="error_no_address">Sin dirección</string>
     <string name="error_other">Ha fallado: %1$s</string>
 

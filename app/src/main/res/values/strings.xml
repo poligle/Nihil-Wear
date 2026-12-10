@@ -25,8 +25,12 @@
     <string name="net_none">No network</string>
     <string name="mdns" translatable="false">mDNS</string>
     <string name="unit_ms" translatable="false">ms</string>
+    <string name="unit_kbps" translatable="false">kbit/s</string>
     <string name="detail_warm">Then %1$d ms</string>
     <string name="detail_wifi">Up in %1$s s, then %2$d ms</string>
+    <string name="detail_air">Then %1$d ms, %2$d dBm</string>
+    <string name="probe_speed">Speed</string>
+    <string name="detail_up">Up %1$d kbit/s</string>
 
     <!-- What went wrong -->
     <string name="error_timeout">No answer in time</string>
@@ -38,6 +42,8 @@
     <string name="error_unavailable">No Wi-Fi came up</string>
     <string name="error_network">No network</string>
     <string name="error_not_found">Not found</string>
+    <string name="error_permission">Not allowed</string>
+    <string name="error_off">Bluetooth is off</string>
     <string name="error_no_address">No address</string>
     <string name="error_other">Failed: %1$s</string>
 

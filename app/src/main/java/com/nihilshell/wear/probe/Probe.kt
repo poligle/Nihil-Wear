@@ -9,6 +9,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.provider.Settings
+import com.nihilshell.wear.core.Air
 import com.nihilshell.wear.core.Ble
 import com.nihilshell.wear.core.Http
 import com.nihilshell.wear.core.Invitation
@@ -33,7 +34,8 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * How this watch reaches the computer. It pairs first when adb left an
  * invitation (tools/watch invite); then the same rounds over the default
- * network, on a watch usually the phone's Bluetooth, and over Wi-Fi asked
+ * network, on a watch usually the phone's Bluetooth, over Bluetooth straight
+ * to the computer when it is on it, with its speed, and over Wi-Fi asked
  * for; and mDNS while that Wi-Fi is up. Blocking, a few seconds to half a
  * minute: off the main thread. [update] gets each step as it comes.
  */
@@ -51,7 +53,8 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
         val computer = store.computer
         val token = store.token()
         if (computer == null || token == null) return finish("unpaired")
-        report = report.copy(computer = computer.name)
+        val psm = computer.psm
+        report = report.copy(computer = computer.name, ble = psm?.let { Way(Airway.BLE) })
         publish()
 
         // Paired over Bluetooth alone: no address for the default network or Wi-Fi to reach.
@@ -65,6 +68,11 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
             },
         )
         publish()
+
+        if (psm != null) {
+            report = report.copy(ble = air(computer, psm, token))
+            publish()
+        }
 
         if (!addressed) {
             report = report.copy(wifi = Way("wifi", error = NO_ADDRESS))
@@ -210,6 +218,17 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
         val second = System.nanoTime()
         if (again.status != 200) throw Link.Refused(again.status)
         Round(open.connect, open.handshake, Link.millis(start, first), Link.millis(first, second))
+    }
+
+    /** Straight to the computer over Bluetooth: one look, then the rounds, the state and the speed. */
+    private fun air(computer: Computer, psm: Int, token: String): Way {
+        if (!Bluetooth.allowed(context)) return Way(Airway.BLE, error = "permission")
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter == null || !adapter.isEnabled) return Way(Airway.BLE, error = "off")
+        val found = Bluetooth.scan(adapter, computer.beacon()) ?: return Way(Airway.BLE, error = "not-found")
+        return Airway.measure(Air(found.after, found.rssi, found.phy), computer.port, token, ROUNDS, { store.learn(it, computer) }) {
+            Bluetooth.timed(found.device, psm, computer.pin)
+        }
     }
 
     /** What the deck asks most: the state, with the token, the computer's own work included. */

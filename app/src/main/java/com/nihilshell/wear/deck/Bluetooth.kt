@@ -18,6 +18,8 @@ import com.nihilshell.wear.core.Ble
 import com.nihilshell.wear.core.Http
 import com.nihilshell.wear.core.TlsPipe
 import org.json.JSONObject
+import java.io.Closeable
+import java.net.NoRouteToHostException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -42,6 +44,14 @@ object Bluetooth {
     private const val PASSED = 3 * 60_000L  // a device that failed the pin, passed over this long
 
     private class Seen(val pin: String, val device: BluetoothDevice, val until: Long)
+
+    /** The computer as one look found it, for the network test: in how long, its signal (dBm) and its PHY. */
+    class Found(val device: BluetoothDevice, val after: Long, val rssi: Int, val phy: Int)
+
+    /** A channel with TLS on it, how long each took, and the most a packet carries each way. */
+    class Channel(val pipe: TlsPipe, val connect: Long, val handshake: Long, val send: Int?, val receive: Int?) : Closeable {
+        override fun close() = pipe.close()
+    }
 
     @Volatile
     private var seen: Seen? = null
@@ -91,19 +101,44 @@ object Bluetooth {
             seen = null
             return miss()
         }
-        val engine = Link.tls(beacon.pin).createSSLEngine(HOST, 443).apply { useClientMode = true }
+        return try {
+            secured(socket, beacon.pin).also { misses = 0 }
+        } catch (e: Exception) {
+            seen = null
+            if (Ble.impostor(e)) synchronized(passed) { passed[device.address] = SystemClock.elapsedRealtime() + PASSED }
+            miss()
+        }
+    }
+
+    /** One look, timed, for the network test; null when nothing announced the computer. */
+    fun scan(adapter: BluetoothAdapter, beacon: Ble.Beacon): Found? {
+        val start = SystemClock.elapsedRealtime()
+        val (result, _) = synchronized(looking) { look(adapter, beacon) } ?: return null
+        return Found(result.device, SystemClock.elapsedRealtime() - start, result.rssi, result.primaryPhy)
+    }
+
+    /** A channel to [device] and TLS on it, each timed, for the network test; what failed, thrown. */
+    @SuppressLint("MissingPermission")
+    fun timed(device: BluetoothDevice, psm: Int, pin: String): Channel {
+        val start = System.nanoTime()
+        val socket = channel(device, psm) ?: throw NoRouteToHostException("no channel")
+        val connected = System.nanoTime()
+        val pipe = secured(socket, pin)
+        return Channel(pipe, Link.millis(start, connected), Link.millis(connected, System.nanoTime()), socket.maxTransmitPacketSize, socket.maxReceivePacketSize)
+    }
+
+    /** TLS on the channel, the pin checked; closed and thrown when it fails. */
+    private fun secured(socket: BluetoothSocket, pin: String): TlsPipe {
+        val engine = Link.tls(pin).createSSLEngine(HOST, 443).apply { useClientMode = true }
         val pipe = TlsPipe(engine, socket.inputStream, socket.outputStream) { socket.close() }
         // Before the pin is checked the other side is anyone: it has HANDSHAKE in all, however it drips.
         val stop = clock.schedule({ pipe.close() }, HANDSHAKE, TimeUnit.MILLISECONDS)
         return try {
             pipe.handshake()
-            misses = 0
             pipe
         } catch (e: Exception) {
             pipe.close()
-            seen = null
-            if (Ble.impostor(e)) synchronized(passed) { passed[device.address] = SystemClock.elapsedRealtime() + PASSED }
-            miss()
+            throw e
         } finally {
             stop.cancel(false)
         }
@@ -123,41 +158,47 @@ object Bluetooth {
         return null
     }
 
-    /**
-     * Looks for the computer's advertisement, one look at a time: Android allows an app only a few
-     * a minute. The UUIDs are made again for each look, so one after the turn of an epoch has the new ones.
-     */
-    @SuppressLint("MissingPermission")
+    /** The device the computer was last found at while its UUID lasts, or a look for it. */
     private fun find(adapter: BluetoothAdapter, beacon: Ble.Beacon): BluetoothDevice? {
         synchronized(looking) {
             known(beacon.pin)?.let { return it }
-            val scanner = adapter.bluetoothLeScanner ?: return null
-            val wanted = Ble.uuids(beacon, System.currentTimeMillis())
-            val found = AtomicReference<ScanResult?>()
-            val done = CountDownLatch(1)
-            val callback = object : ScanCallback() {
-                override fun onScanResult(callbackType: Int, result: ScanResult) {
-                    if (passed(result.device.address)) return
-                    found.compareAndSet(null, result)
-                    done.countDown()
-                }
-
-                override fun onScanFailed(errorCode: Int) = done.countDown()
-            }
-            val filters = wanted.keys.map { ScanFilter.Builder().setServiceUuid(ParcelUuid(it)).build() }
-            val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-            try {
-                scanner.startScan(filters, settings, callback)
-            } catch (e: RuntimeException) {
-                return null
-            }
-            done.await(LOOK, TimeUnit.MILLISECONDS)
-            runCatching { scanner.stopScan(callback) }
-            val result = found.get() ?: return null
-            val epoch = result.scanRecord?.serviceUuids?.firstNotNullOfOrNull { wanted[it.uuid] } ?: -1L
+            val (result, epoch) = look(adapter, beacon) ?: return null
             seen = Seen(beacon.pin, result.device, SystemClock.elapsedRealtime() + Ble.lasts(epoch, beacon.skew, System.currentTimeMillis()))
             return result.device
         }
+    }
+
+    /**
+     * Looks for the computer's advertisement, one look at a time (holding [looking]): Android allows
+     * an app only a few a minute. The UUIDs are made again for each look, so one after the turn of an
+     * epoch has the new ones. What announced one first, and the epoch of its UUID.
+     */
+    @SuppressLint("MissingPermission")
+    private fun look(adapter: BluetoothAdapter, beacon: Ble.Beacon): Pair<ScanResult, Long>? {
+        val scanner = adapter.bluetoothLeScanner ?: return null
+        val wanted = Ble.uuids(beacon, System.currentTimeMillis())
+        val found = AtomicReference<ScanResult?>()
+        val done = CountDownLatch(1)
+        val callback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                if (passed(result.device.address)) return
+                found.compareAndSet(null, result)
+                done.countDown()
+            }
+
+            override fun onScanFailed(errorCode: Int) = done.countDown()
+        }
+        val filters = wanted.keys.map { ScanFilter.Builder().setServiceUuid(ParcelUuid(it)).build() }
+        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        try {
+            scanner.startScan(filters, settings, callback)
+        } catch (e: RuntimeException) {
+            return null
+        }
+        done.await(LOOK, TimeUnit.MILLISECONDS)
+        runCatching { scanner.stopScan(callback) }
+        val result = found.get() ?: return null
+        return result to (result.scanRecord?.serviceUuids?.firstNotNullOfOrNull { wanted[it.uuid] } ?: -1L)
     }
 
     /** An LE channel to the device; insecure, as Android calls one with no bonding: TLS is the check. */

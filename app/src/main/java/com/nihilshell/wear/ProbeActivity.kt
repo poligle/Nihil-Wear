@@ -41,11 +41,11 @@ class ProbeActivity : Activity() {
         if (!askForBluetooth()) measure()
     }
 
-    /** An invitation over Bluetooth alone: Wear OS's question for nearby devices first, once. */
+    /** A computer on Bluetooth, the one invited or the one paired: Wear OS's question for nearby devices first, once. */
     private fun askForBluetooth(): Boolean {
         val store = DeckStore.get(this)
-        val invitation = store.invitation?.let { Invitation.parse(it) } ?: return false
-        if (invitation.hosts.isNotEmpty() || invitation.psm == null || store.askedBluetooth || Bluetooth.allowed(this)) return false
+        val psm = store.invitation?.let { Invitation.parse(it) }?.psm ?: store.computer?.psm
+        if (psm == null || store.askedBluetooth || Bluetooth.allowed(this)) return false
         store.askedBluetooth = true
         requestPermissions(Bluetooth.PERMISSIONS, REQUEST_BLUETOOTH)
         return true

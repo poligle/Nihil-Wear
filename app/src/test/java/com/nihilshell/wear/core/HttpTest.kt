@@ -26,6 +26,15 @@ class HttpTest {
     }
 
     @Test
+    fun announcesABodyThatFollows() {
+        assertEquals(
+            "POST /v1/probe HTTP/1.1\r\nHost: nihil:64445\r\nConnection: keep-alive\r\nAuthorization: Bearer secret\r\n" +
+                "Content-Type: application/octet-stream\r\nContent-Length: 262144\r\n\r\n",
+            String(Http.upload("/v1/probe", "nihil", 64445, "secret", 262144), Charsets.US_ASCII),
+        )
+    }
+
+    @Test
     fun readsTwoAnswersOnOneConnection() {
         val stream = ByteArrayInputStream(
             ("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 28\r\n\r\n" +

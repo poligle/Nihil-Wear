@@ -1,7 +1,9 @@
 package com.nihilshell.wear.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReportTest {
@@ -22,6 +24,13 @@ class ReportTest {
     }
 
     @Test
+    fun aWayNotMeasuredYet() {
+        assertTrue(Way("ble").pending)
+        assertFalse(Way("ble", error = "off").pending)
+        assertFalse(Way("ble", rounds = listOf(Round(1, 1, 1, 1))).pending)
+    }
+
+    @Test
     fun quotesWhatItWrites() {
         assertEquals("null", Json.quote(null))
         assertEquals("\"Watch (\\\"4F2A\\\")\"", Json.quote("Watch (\"4F2A\")"))
@@ -39,6 +48,7 @@ class ReportTest {
             computer = "nihil",
             pairing = "paired",
             default = Way("bluetooth", null, "192.168.1.20", listOf(Round(30, 60, 20, 9)), 95, null),
+            ble = Way("ble", rounds = listOf(Round(400, 300, 60, 40)), state = 70, air = Air(800, -62, 1, 251, 251, 540, 310)),
             wifi = Way("wifi", error = "unavailable"),
             mdns = Mdns("all", error = "not-found"),
             rotary = 4,
@@ -47,6 +57,9 @@ class ReportTest {
             """{"run":3,"state":"done","at":1000,"device":"Watch","sdk":36,"computer":"nihil","pairing":"paired",""" +
                 """"default":{"network":"bluetooth","waited":null,"address":"192.168.1.20","cold":110,"warm":9,"state":95,"error":null,""" +
                 """"rounds":[{"connect":30,"handshake":60,"hello":20,"again":9}]},""" +
+                """"ble":{"network":"ble","waited":null,"address":null,"cold":760,"warm":40,"state":70,"error":null,""" +
+                """"rounds":[{"connect":400,"handshake":300,"hello":60,"again":40}],""" +
+                """"air":{"found":800,"rssi":-62,"phy":1,"send":251,"receive":251,"down":540,"up":310}},""" +
                 """"wifi":{"network":"wifi","waited":null,"address":null,"cold":null,"warm":null,"state":null,"error":"unavailable","rounds":[]},""" +
                 """"mdns":{"network":"all","found":null,"address":null,"error":"not-found"},"rotary":4}""",
             report.json(),

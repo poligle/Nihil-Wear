@@ -19,9 +19,9 @@ state, the deck's and the test's, and is kept from whichever comes. A device fou
 until its UUID changes; one that takes the channel and fails the pin, as anything near can
 announce the UUID it heard, is passed over for three minutes, and a handshake cut short only
 makes the watch look again. The watch asks
-once for nearby devices, the first time the deck opens with a computer that is on Bluetooth.
-When the computer isn't near, the deck looks for it twice, then again only when a key or the
-bezel asks. The network test doesn't measure that way yet.
+once for nearby devices, the first time the deck or the test opens with a computer that is on
+Bluetooth. When the computer isn't near, the deck looks for it twice, then again only when a key
+or the bezel asks.
 
 ## How the computer reaches the watch
 
@@ -47,6 +47,8 @@ listed in Preferences, Devices, and forgotten there as a phone is.
 
 <table>
 <tr><td><b>Default network</b></td><td>Where Wear OS sends an app's traffic when the app doesn't say: with the phone near, its Bluetooth.</td></tr>
+<tr><td><b>Bluetooth</b></td><td>Straight to the computer, when it is on Bluetooth: its rounds over LE channels, and its signal in dBm under them.</td></tr>
+<tr><td><b>Speed</b></td><td>Over that channel, 256 KB from the computer (the number) and 256 KB to it (<i>Up</i>), in kbit/s.</td></tr>
 <tr><td><b>Wi-Fi</b></td><td>Asked for, as Wear OS wants it for what Bluetooth can't carry. <i>Up in</i> is how long it took to come up.</td></tr>
 <tr><td><b>mDNS</b></td><td>How long the computer's <code>_nihil-deck._tcp</code> takes to be found, and at what address.</td></tr>
 <tr><td><b>Bezel or crown</b></td><td>The turns that reached the app: a crown, a rotating bezel and a touch bezel all come as the same scroll.</td></tr>
@@ -57,3 +59,11 @@ nothing as the deck's first tap has it, and asks for `/v1/hello` twice on it: **
 TLS and the first answer, what a first tap costs; **then** is the second answer, on a
 connection already open. On top, one request with the token, `/v1/state`, with the computer's
 own work in it.
+
+Over Bluetooth the test looks for the computer once, as the deck does, and keeps how long that
+took, its signal and its PHY; each round opens a new LE channel (**first** is the channel, TLS
+and the first answer), and the last channel stays open for the state and the speed, measured
+with the computer's `/v1/probe`, zeros down and up (a computer without it gives no speed). The
+report from `tools/watch probe` also has the most a packet of the channel carries each way: a
+channel of 27 bytes explains a slow one. Without permission for nearby devices, with the watch's
+Bluetooth off, or with the computer not found, the row says which.
