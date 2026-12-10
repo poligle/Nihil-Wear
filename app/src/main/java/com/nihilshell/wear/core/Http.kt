@@ -2,6 +2,8 @@ package com.nihilshell.wear.core
 
 import java.io.IOException
 import java.io.InputStream
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 /**
  * HTTP/1.1 as the deck speaks it (docs/deck.md in Nihil-Shell, Requests): one
@@ -16,6 +18,11 @@ object Http {
 
     /** The connection ended before a byte of the answer: the other side had let it go. */
     class Unanswered : IOException("closed before answering")
+
+    /** The time an answer says it was given (Date), in ms since 1970. */
+    fun date(headers: Map<String, String>): Long? = headers["date"]?.let {
+        runCatching { ZonedDateTime.parse(it, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() }.getOrNull()
+    }
 
     /** A request's bytes: its head and, when there is one, its JSON body. */
     fun request(method: String, path: String, host: String, port: Int, token: String? = null, body: String? = null): ByteArray {

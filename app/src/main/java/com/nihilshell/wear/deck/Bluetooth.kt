@@ -17,7 +17,6 @@ import android.os.SystemClock
 import com.nihilshell.wear.core.Ble
 import com.nihilshell.wear.core.TlsPipe
 import org.json.JSONObject
-import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -25,10 +24,11 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The computer over Bluetooth LE, straight to it, when no network reaches it
- * (docs/deck.md in Nihil-Shell, Without a network): found by the UUID its pin
- * makes, and an LE channel (L2CAP) to it on the PSM it gave, with nothing to
- * pair in the watch's settings. On the channel go the same TLS, the pin
- * checked, and the same HTTP as over a network. Blocking: off the main thread.
+ * (docs/deck.md in Nihil-Shell, Without a network): found by the UUID its key
+ * makes for the epoch (its pin's, before it gave a key), and an LE channel
+ * (L2CAP) to it on the PSM it gave, with nothing to pair in the watch's
+ * settings. On the channel go the same TLS, the pin checked, and the same HTTP
+ * as over a network. Blocking: off the main thread.
  */
 object Bluetooth {
     val PERMISSIONS = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
@@ -38,8 +38,9 @@ object Bluetooth {
     private const val CONNECT = 6000L       // for a channel to open
     private const val HANDSHAKE = 9000L
     private const val AGAIN = 20_000L       // after the computer wasn't found or didn't open, before trying again
+    private const val PASSED = 3 * 60_000L  // a device that failed the pin, passed over this long
 
-    private class Seen(val uuid: UUID, val device: BluetoothDevice, val at: Long)
+    private class Seen(val pin: String, val device: BluetoothDevice, val until: Long)
 
     @Volatile
     private var seen: Seen? = null
@@ -51,30 +52,38 @@ object Bluetooth {
     private var misses = 0
 
     private val looking = Any()
+    private val passed = HashMap<String, Long>()
     private val clock = Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "nihil-bluetooth").apply { isDaemon = true } }
 
     fun allowed(context: Context): Boolean = PERMISSIONS.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
-    /** The PSM in what the computer says of its Bluetooth ({"uuid", "psm"}), if it is this pin's. */
-    fun psm(ble: JSONObject?, pin: String): Int? {
-        if (ble == null) return null
-        return ble.optInt("psm", 0).takeIf { it in 0x80..0xFF && ble.optString("uuid") == Ble.uuid(pin).toString() }
-    }
+    /** What the computer says of its Bluetooth ({"psm", "key", "epoch", "uuid"}), if it is a way to it. */
+    fun said(ble: JSONObject?, pin: String): Ble.Said? =
+        ble?.let { Ble.said(it.optInt("psm", 0), it.optString("key"), it.optLong("epoch"), it.optString("uuid"), pin) }
 
     /**
      * A channel to the computer with TLS on it, the pin checked; null when Bluetooth is off, not
      * allowed, or the computer isn't near. Once it has missed twice in a row, only a [look] looks again.
+     * A device found is used while its UUID lasts; one that doesn't open is looked for again, and
+     * one that fails the pin, as anything near can announce the UUID it heard, is passed over a while.
      */
     @SuppressLint("MissingPermission")
-    fun open(context: Context, pin: String, psm: Int, look: Boolean = true): TlsPipe? {
+    fun open(context: Context, beacon: Ble.Beacon, psm: Int, look: Boolean = true): TlsPipe? {
         if (!allowed(context) || SystemClock.elapsedRealtime() - missed < AGAIN || (!look && misses >= 2)) return null
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
         if (!adapter.isEnabled) return null
-        val uuid = Ble.uuid(pin)
-        val known = seen?.takeIf { it.uuid == uuid }?.device
-        val socket = known?.let { channel(it, psm) } ?: find(adapter, uuid)?.let { channel(it, psm) }
-        if (socket == null) return miss()
-        val engine = Link.tls(pin).createSSLEngine(HOST, 443).apply { useClientMode = true }
+        var device = known(beacon.pin)
+        var socket = device?.let { channel(it, psm) }
+        if (socket == null) {
+            seen = null
+            device = find(adapter, beacon)
+            socket = device?.let { channel(it, psm) }
+        }
+        if (device == null || socket == null) {
+            seen = null
+            return miss()
+        }
+        val engine = Link.tls(beacon.pin).createSSLEngine(HOST, 443).apply { useClientMode = true }
         val pipe = TlsPipe(engine, socket.inputStream, socket.outputStream) { socket.close() }
         // Before the pin is checked the other side is anyone: it has HANDSHAKE in all, however it drips.
         val stop = clock.schedule({ pipe.close() }, HANDSHAKE, TimeUnit.MILLISECONDS)
@@ -84,10 +93,20 @@ object Bluetooth {
             pipe
         } catch (e: Exception) {
             pipe.close()
+            seen = null
+            if (Ble.impostor(e)) synchronized(passed) { passed[device.address] = SystemClock.elapsedRealtime() + PASSED }
             miss()
         } finally {
             stop.cancel(false)
         }
+    }
+
+    private fun known(pin: String): BluetoothDevice? = seen?.takeIf { it.pin == pin && SystemClock.elapsedRealtime() < it.until }?.device
+
+    private fun passed(address: String): Boolean = synchronized(passed) {
+        val now = SystemClock.elapsedRealtime()
+        passed.values.removeAll { it <= now }
+        address in passed
     }
 
     private fun miss(): TlsPipe? {
@@ -96,34 +115,40 @@ object Bluetooth {
         return null
     }
 
-    /** Looks for the computer's advertisement, one look at a time: Android allows an app only a few a minute. */
+    /**
+     * Looks for the computer's advertisement, one look at a time: Android allows an app only a few
+     * a minute. The UUIDs are made again for each look, so one after the turn of an epoch has the new ones.
+     */
     @SuppressLint("MissingPermission")
-    private fun find(adapter: BluetoothAdapter, uuid: UUID): BluetoothDevice? {
+    private fun find(adapter: BluetoothAdapter, beacon: Ble.Beacon): BluetoothDevice? {
         synchronized(looking) {
-            seen?.takeIf { it.uuid == uuid && SystemClock.elapsedRealtime() - it.at < LOOK }?.let { return it.device }
+            known(beacon.pin)?.let { return it }
             val scanner = adapter.bluetoothLeScanner ?: return null
-            val found = AtomicReference<BluetoothDevice?>()
+            val wanted = Ble.uuids(beacon, System.currentTimeMillis())
+            val found = AtomicReference<ScanResult?>()
             val done = CountDownLatch(1)
             val callback = object : ScanCallback() {
                 override fun onScanResult(callbackType: Int, result: ScanResult) {
-                    found.compareAndSet(null, result.device)
+                    if (passed(result.device.address)) return
+                    found.compareAndSet(null, result)
                     done.countDown()
                 }
 
                 override fun onScanFailed(errorCode: Int) = done.countDown()
             }
-            val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(uuid)).build()
+            val filters = wanted.keys.map { ScanFilter.Builder().setServiceUuid(ParcelUuid(it)).build() }
             val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
             try {
-                scanner.startScan(listOf(filter), settings, callback)
+                scanner.startScan(filters, settings, callback)
             } catch (e: RuntimeException) {
                 return null
             }
             done.await(LOOK, TimeUnit.MILLISECONDS)
             runCatching { scanner.stopScan(callback) }
-            val device = found.get() ?: return null
-            seen = Seen(uuid, device, SystemClock.elapsedRealtime())
-            return device
+            val result = found.get() ?: return null
+            val epoch = result.scanRecord?.serviceUuids?.firstNotNullOfOrNull { wanted[it.uuid] } ?: -1L
+            seen = Seen(beacon.pin, result.device, SystemClock.elapsedRealtime() + Ble.lasts(epoch, beacon.skew, System.currentTimeMillis()))
+            return result.device
         }
     }
 

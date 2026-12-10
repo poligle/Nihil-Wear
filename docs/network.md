@@ -11,8 +11,14 @@ while it shows, as the computer keeps them, and lets the connection and the Wi-F
 closes.
 
 Straight to the computer, there is nothing to pair in the watch's Bluetooth settings: it is
-found by the UUID its pin makes, and its LE channel (the PSM in its invitation, or in its
-answers) carries the same TLS, checked by the same pin, and the same requests. The watch asks
+found by a UUID that changes with its address every 15 minutes, made from a key it gives only
+to paired devices (from its pin, with a computer not updated), on the computer's clock as the
+Date of its last answer said, and its LE channel (the PSM in its invitation, or in its answers)
+carries the same TLS, checked by the same pin, and the same requests. The key comes with every
+state, the deck's and the test's, and is kept from whichever comes. A device found is used
+until its UUID changes; one that takes the channel and fails the pin, as anything near can
+announce the UUID it heard, is passed over for three minutes, and a handshake cut short only
+makes the watch look again. The watch asks
 once for nearby devices, the first time the deck opens with a computer that is on Bluetooth.
 When the computer isn't near, the deck looks for it twice, then again only when a key or the
 bezel asks. The network test doesn't measure that way yet.

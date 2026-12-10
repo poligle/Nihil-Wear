@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.nihilshell.wear.core.Ble
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
@@ -14,7 +15,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * The computer this watch is a deck of: what its invitation said, the address
- * that answered last, and the LE channel it takes over Bluetooth, if it is on it.
+ * that answered last, the LE channel it takes over Bluetooth, if it is on it,
+ * the key its UUIDs come from, and its clock less the watch's.
  */
 class Computer(
     val name: String,
@@ -24,7 +26,11 @@ class Computer(
     var last: String?,
     val device: String,
     var psm: Int? = null,
-)
+    var key: ByteArray? = null,
+    var skew: Long = 0,
+) {
+    fun beacon() = Ble.Beacon(pin, key, skew)
+}
 
 /**
  * What the deck keeps, in its own preferences (out of backups,
@@ -35,23 +41,42 @@ class Computer(
 class DeckStore private constructor(context: Context) {
     private val sp = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+    @Volatile
+    private var bleKey: Pair<String, ByteArray>? = null     // the key sealed, and opened
+
     val computer: Computer?
         get() = runCatching {
             val o = JSONObject(sp.getString(COMPUTER, null) ?: return null)
             val hosts = o.getJSONArray("hosts").let { a -> List(a.length()) { a.getString(it) } }
             Computer(
                 o.getString("name"), o.getString("pin"), o.getInt("port"), hosts, o.optString("last").ifEmpty { null }, o.getString("device"),
-                o.optInt("psm").takeIf { it > 0 },
+                o.optInt("psm").takeIf { it > 0 }, bleKey(), o.optLong("skew"),
             )
         }.getOrNull()
 
     /** The token, or null when there is none or it can't be read back (a reset Keystore). */
-    fun token(): String? = runCatching {
-        val (iv, data) = (sp.getString(TOKEN, null) ?: return null).split(':').map { Base64.decode(it, Base64.NO_WRAP) }
+    fun token(): String? = runCatching { String(open(sp.getString(TOKEN, null) ?: return null), Charsets.UTF_8) }.getOrNull()
+
+    /** The computer's Bluetooth key, sealed as the token is; opened once for each time it changes. */
+    private fun bleKey(): ByteArray? {
+        val sealed = sp.getString(BLE_KEY, null) ?: return null
+        bleKey?.takeIf { it.first == sealed }?.let { return it.second }
+        return runCatching { open(sealed) }.getOrNull()?.also { bleKey = sealed to it }
+    }
+
+    private fun seal(data: ByteArray): String {
+        val cipher = Cipher.getInstance(CIPHER)
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val sealed = cipher.doFinal(data)
+        return Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(sealed, Base64.NO_WRAP)
+    }
+
+    private fun open(text: String): ByteArray {
+        val (iv, data) = text.split(':').map { Base64.decode(it, Base64.NO_WRAP) }
         val cipher = Cipher.getInstance(CIPHER)
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
-        String(cipher.doFinal(data), Charsets.UTF_8)
-    }.getOrNull()
+        return cipher.doFinal(data)
+    }
 
     fun save(computer: Computer, token: String? = null) {
         val o = JSONObject()
@@ -62,19 +87,34 @@ class DeckStore private constructor(context: Context) {
             .put("last", computer.last ?: "")
             .put("device", computer.device)
             .put("psm", computer.psm ?: 0)
+            .put("skew", computer.skew)
         val edit = sp.edit().putString(COMPUTER, o.toString())
-        if (token != null) {
-            val cipher = Cipher.getInstance(CIPHER)
-            cipher.init(Cipher.ENCRYPT_MODE, key())
-            val sealed = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-            edit.putString(TOKEN, Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(sealed, Base64.NO_WRAP))
+        if (token != null) edit.putString(TOKEN, seal(token.toByteArray(Charsets.UTF_8)))
+        val key = computer.key
+        if (!(key contentEquals bleKey())) {
+            if (key == null) {
+                edit.remove(BLE_KEY)
+            } else {
+                edit.putString(BLE_KEY, seal(key).also { bleKey = it to key })
+            }
         }
         edit.apply()
     }
 
+    /** What the computer says of its Bluetooth in a state, kept, whoever asked for it; true when it changed. */
+    fun learn(state: JSONObject, computer: Computer): Boolean {
+        val said = Bluetooth.said(state.optJSONObject("ble"), computer.pin)
+        if (said?.psm == computer.psm && said?.key contentEquals computer.key) return false
+        computer.psm = said?.psm
+        computer.key = said?.key
+        save(computer)
+        return true
+    }
+
     /** The computer, its token and any invitation go. */
     fun forget() {
-        sp.edit().remove(COMPUTER).remove(TOKEN).remove(INVITATION).apply()
+        sp.edit().remove(COMPUTER).remove(TOKEN).remove(BLE_KEY).remove(INVITATION).apply()
+        bleKey = null
     }
 
     /** Whether Wear OS was asked once for nearby devices, for the computer over Bluetooth. */
@@ -105,6 +145,7 @@ class DeckStore private constructor(context: Context) {
         const val FILE = "deck"
         private const val COMPUTER = "computer"
         private const val TOKEN = "token"
+        private const val BLE_KEY = "ble_key"
         private const val INVITATION = "invitation"
         private const val ASKED_BLUETOOTH = "asked_bluetooth"
         private const val KEYSTORE = "AndroidKeyStore"

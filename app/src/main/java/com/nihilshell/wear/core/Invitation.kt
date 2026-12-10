@@ -3,7 +3,11 @@ package com.nihilshell.wear.core
 import java.net.URLDecoder
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import java.security.cert.CertificateException
+import java.util.Base64
 import java.util.UUID
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * What the computer's pairing QR holds (docs/deck.md in Nihil-Shell, Pairing),
@@ -63,17 +67,66 @@ object Ipv4 {
 }
 
 /**
- * The UUID the computer announces itself by over Bluetooth (docs/deck.md in
- * Nihil-Shell, Without a network): the first 16 bytes of SHA-256 over
- * "nihil-deck ble", a zero byte and the pin, with the version (8) and the
- * variant set as RFC 9562 has them.
+ * The UUIDs the computer announces itself by over Bluetooth (docs/deck.md in
+ * Nihil-Shell, Without a network): one for each epoch of 15 minutes, from the
+ * key it gives paired devices, and its pin's while a device not updated needs
+ * it. Version 8 UUIDs, with the variant set as RFC 9562 has them.
  */
 object Ble {
-    fun uuid(pin: String): UUID {
-        val hash = MessageDigest.getInstance("SHA-256").digest("nihil-deck ble\u0000$pin".toByteArray(Charsets.UTF_8))
+    const val EPOCH = 900L                  // seconds each UUID of the key's is announced
+    private const val PINS = 60_000L        // a device found by the pin's UUID, kept this long
+    private val KEY = Regex("[A-Za-z0-9_-]{43}")
+    private val INFO = "nihil-deck ble v2\u0000".toByteArray(Charsets.UTF_8)
+
+    /** What the computer is found by: its key's UUIDs, or its pin's without one; skew, its clock less the watch's. */
+    class Beacon(val pin: String, val key: ByteArray? = null, val skew: Long = 0)
+
+    /** What the computer says of its Bluetooth: its channel, and the key its UUIDs come from. */
+    class Said(val psm: Int, val key: ByteArray?)
+
+    /** The pin's: the first 16 bytes of SHA-256 over "nihil-deck ble", a zero byte and the pin. */
+    fun uuid(pin: String): UUID = v8(MessageDigest.getInstance("SHA-256").digest("nihil-deck ble\u0000$pin".toByteArray(Charsets.UTF_8)))
+
+    /** An epoch's: HMAC-SHA256 with the key over "nihil-deck ble v2", a zero byte and the epoch, big-endian. */
+    fun uuid(key: ByteArray, epoch: Long): UUID {
+        val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }
+        mac.update(INFO)
+        return v8(mac.doFinal(ByteBuffer.allocate(8).putLong(epoch).array()))
+    }
+
+    private fun v8(hash: ByteArray): UUID {
         hash[6] = ((hash[6].toInt() and 0x0F) or 0x80).toByte()
         hash[8] = ((hash[8].toInt() and 0x3F) or 0x80).toByte()
         val bytes = ByteBuffer.wrap(hash, 0, 16)
         return UUID(bytes.long, bytes.long)
     }
+
+    fun epochOf(unixMillis: Long): Long = Math.floorDiv(unixMillis, EPOCH * 1000)
+
+    /** The epochs looked for, on the computer's clock: this one and the two beside it. */
+    fun epochs(unixMillis: Long): List<Long> = epochOf(unixMillis).let { listOf(it - 1, it, it + 1) }.filter { it >= 0 }
+
+    /** Each UUID to look for, with its epoch; the pin's, with -1, only without a key. */
+    fun uuids(beacon: Beacon, unixMillis: Long): Map<UUID, Long> {
+        val key = beacon.key ?: return mapOf(uuid(beacon.pin) to -1L)
+        return epochs(unixMillis + beacon.skew).associateBy { uuid(key, it) }
+    }
+
+    /**
+     * What the computer says of its Bluetooth ({"psm", "key", "epoch", "uuid"}): the key when
+     * its epochs are the ones known here, and the channel if there is a key or the UUID is the pin's.
+     */
+    fun said(psm: Int, key: String, epoch: Long, uuid: String, pin: String): Said? {
+        if (psm !in 0x80..0xFF) return null
+        val bytes = key.takeIf { KEY.matches(it) && epoch == EPOCH }
+            ?.let { runCatching { Base64.getUrlDecoder().decode(it) }.getOrNull() }?.takeIf { it.size == 32 }
+        return Said(psm, bytes).takeIf { bytes != null || uuid == uuid(pin).toString() }
+    }
+
+    /** A handshake that failed on the pin: not the computer. One cut short, at the edge of range or busy, may well be. */
+    fun impostor(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(8).any { it is CertificateException }
+
+    /** How long a device found by an epoch's UUID keeps it: to the epoch's end on the computer's clock. */
+    fun lasts(epoch: Long, skew: Long, unixMillis: Long): Long =
+        if (epoch < 0) PINS else ((epoch + 1) * EPOCH * 1000 - (unixMillis + skew)).coerceIn(0L, EPOCH * 1000)
 }

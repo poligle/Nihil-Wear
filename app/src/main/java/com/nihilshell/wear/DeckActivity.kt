@@ -108,7 +108,7 @@ class DeckActivity : Activity() {
     private fun refresh() {
         if (polling || deck == null) return
         polling = true
-        request("GET", "/v1/state", polled = true, after = {
+        request("GET", "/v1/state?ble=2", polled = true, after = {
             polling = false
             main.removeCallbacks(poll)
             main.postDelayed(poll, POLL)
@@ -120,12 +120,7 @@ class DeckActivity : Activity() {
 
     /** What the computer says of its Bluetooth, kept: the deck reaches it so when no network does. */
     private fun learn(state: JSONObject?) {
-        if (state == null) return
-        val psm = Bluetooth.psm(state.optJSONObject("ble"), computer.pin)
-        if (psm == computer.psm) return
-        computer.psm = psm
-        DeckStore.get(this).save(computer)
-        askForBluetooth()
+        if (state != null && DeckStore.get(this).learn(state, computer)) askForBluetooth()
     }
 
     /** Once, when the computer is on Bluetooth: Wear OS's question for nearby devices. */

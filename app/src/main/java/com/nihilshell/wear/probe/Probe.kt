@@ -8,6 +8,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.provider.Settings
+import com.nihilshell.wear.core.Http
 import com.nihilshell.wear.core.Invitation
 import com.nihilshell.wear.core.Ipv4
 import com.nihilshell.wear.core.Mdns
@@ -97,13 +98,15 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
             }
             try {
                 if (link.ask(open, "GET", "/v1/hello").status != 200) continue
-                val body = JSONObject().put("code", invitation.code).put("device", deviceName(context)).toString()
+                val body = JSONObject().put("code", invitation.code).put("device", deviceName(context)).put("ble", 2).toString()
                 val reply = link.ask(open, "POST", "/v1/pair", body = body)
                 val json = runCatching { JSONObject(reply.text) }.getOrNull()
                 if (reply.status != 200 || json == null) return json?.optString("error")?.takeIf { it.isNotEmpty() } ?: UNREACHABLE
                 val name = json.optString("name").ifEmpty { invitation.name }
-                val psm = if (json.has("ble")) Bluetooth.psm(json.optJSONObject("ble"), invitation.pin) else invitation.psm
-                store.save(Computer(name, invitation.pin, invitation.port, invitation.hosts, open.host, json.optString("device"), psm), json.getString("token"))
+                val said = Bluetooth.said(json.optJSONObject("ble"), invitation.pin)
+                val psm = if (json.has("ble")) said?.psm else invitation.psm
+                val skew = Http.date(reply.headers)?.let { it - System.currentTimeMillis() } ?: 0
+                store.save(Computer(name, invitation.pin, invitation.port, invitation.hosts, open.host, json.optString("device"), psm, said?.key, skew), json.getString("token"))
                 return "paired"
             } catch (e: Exception) {
                 continue
@@ -148,7 +151,7 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
         }
         val cut = if (rounds.size < ROUNDS) failure?.let { Link.reason(it) } else null
         return try {
-            Way(label, waited, host, rounds, authorized(link(), at, token), cut)
+            Way(label, waited, host, rounds, authorized(link(), at, token, computer), cut)
         } catch (e: Exception) {
             Way(label, waited, host, rounds, error = Link.reason(e))
         }
@@ -167,11 +170,12 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
     }
 
     /** What the deck asks most: the state, with the token, the computer's own work included. */
-    private fun authorized(link: Link, address: InetAddress, token: String): Long = link.open(address).use { open ->
+    private fun authorized(link: Link, address: InetAddress, token: String, computer: Computer): Long = link.open(address).use { open ->
         val start = System.nanoTime()
-        val reply = link.ask(open, "GET", "/v1/state", token)
+        val reply = link.ask(open, "GET", "/v1/state?ble=2", token)
         val end = System.nanoTime()
         if (reply.status != 200) throw Link.Refused(reply.status)
+        runCatching { JSONObject(reply.text) }.getOrNull()?.let { store.learn(it, computer) }
         Link.millis(start, end)
     }
 

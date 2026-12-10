@@ -94,6 +94,7 @@ class Deck(private val context: Context, val computer: Computer, private val tok
             throw Unsent(e)
         }
         val response = Http.read(line.input)
+        Http.date(response.headers)?.let { computer.skew = it - System.currentTimeMillis() }
         if (response.headers["connection"].equals("close", ignoreCase = true)) drop()
         return Reply(response.status, runCatching { JSONObject(response.text) }.getOrNull())
     }
@@ -160,7 +161,7 @@ class Deck(private val context: Context, val computer: Computer, private val tok
     /** A channel straight to the computer, when it said it is on Bluetooth; let go when nothing goes for a while. */
     private fun air(polled: Boolean): Line? {
         val psm = computer.psm ?: return null
-        val pipe = Bluetooth.open(context, computer.pin, psm, look = !polled) ?: return null
+        val pipe = Bluetooth.open(context, computer.beacon(), psm, look = !polled) ?: return null
         pipe.idle(Link.READ_TIMEOUT.toLong())
         return Air(pipe, computer.port).also { line = it }
     }

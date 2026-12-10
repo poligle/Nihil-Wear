@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Over Bluetooth the computer goes by a UUID that changes every 15 minutes with its address,
+  made from a key it gives only to paired devices, inside TLS: whoever has seen it once no
+  longer knows the laptop again. The watch keeps the key encrypted as the token, takes the
+  computer's time from the Date of its answers, and looks for the UUID made from the pin only
+  with a computer not updated. It takes the key from every state it gets, the deck's and the
+  network test's, as the key changes when the computer forgets another device. The computer
+  found was kept for good: after its address changed, each first try waited 6 s on an address
+  gone, and anything near that announced the UUID and took the channel was tried again and
+  again. It is used until its UUID changes now, and one that fails the pin is passed over for
+  three minutes; a handshake cut short only sends the watch to look again.
 - The face in ambient: the day stays readable, at 5.3:1 instead of 3:1, and the LED for what
   is unread is half lit instead of at full white in the same place for as long as something
   waits.
