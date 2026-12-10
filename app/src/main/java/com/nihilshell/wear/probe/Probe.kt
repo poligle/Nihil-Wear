@@ -21,6 +21,7 @@ import com.nihilshell.wear.core.Way
 import com.nihilshell.wear.deck.Bluetooth
 import com.nihilshell.wear.deck.Computer
 import com.nihilshell.wear.deck.DeckStore
+import com.nihilshell.wear.deck.Farewell
 import com.nihilshell.wear.deck.Link
 import com.nihilshell.wear.deck.Wifi
 import org.json.JSONObject
@@ -99,6 +100,8 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
     private fun pair(invitation: Invitation): Boolean {
         report = report.copy(computer = invitation.name, pairing = "pairing")
         publish()
+        val before = store.computer
+        val token = before?.let { store.token() }
         val addresses = invitation.hosts.mapNotNull { address(it) }
         val network = connectivity.activeNetwork
         var outcome = if (network != null && addresses.isNotEmpty()) pairOver(network, invitation, addresses) else UNREACHABLE
@@ -111,6 +114,8 @@ class Probe(private val context: Context, run: Int, private val update: (Report)
         // The code pairs once and for five minutes: an unreachable computer, one that asks
         // to wait, or Bluetooth not allowed or off on the watch leave it worth another try.
         if (outcome !in UNTRIED && outcome != "wait") store.invitation = null
+        // A deck of one computer at a time: the one before forgets this watch too, if it answers.
+        if (outcome == "paired" && before != null && token != null) Farewell.send(context, before, token)
         report = report.copy(pairing = outcome)
         return outcome == "paired"
     }

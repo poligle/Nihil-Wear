@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Paired with another computer, or again with the same one, the watch tells the one before to
+  forget it, over the default network or Bluetooth straight to it, when it answers: it was
+  left with a token that worked for 90 days and the watch in its Devices.
 - The network test measures Bluetooth straight to the computer, between the default network
   and Wi-Fi: how long one look takes to find it and its signal, three rounds on LE channels of
   their own, the state, and the speed down and up with the computer's /v1/probe (Nihil-Shell),

@@ -69,8 +69,8 @@ object Bluetooth {
     fun allowed(context: Context): Boolean = PERMISSIONS.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     /** A request on a channel open to the computer, and its answer. */
-    fun ask(pipe: TlsPipe, port: Int, method: String, path: String, body: String? = null): Http.Response {
-        pipe.output.write(Http.request(method, path, HOST, port, null, body))
+    fun ask(pipe: TlsPipe, port: Int, method: String, path: String, body: String? = null, token: String? = null): Http.Response {
+        pipe.output.write(Http.request(method, path, HOST, port, token, body))
         pipe.output.flush()
         return Http.read(pipe.input)
     }

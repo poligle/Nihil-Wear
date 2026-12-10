@@ -41,7 +41,10 @@ default network, Bluetooth straight to the computer, then Wi-Fi asked for. A com
 address to give, on Bluetooth alone, pairs over Bluetooth, once Wear OS has asked for nearby
 devices; with no address, the watch asks for no Wi-Fi to reach it.
 To the computer it is one more device,
-listed in Preferences, Devices, and forgotten there as a phone is.
+listed in Preferences, Devices, and forgotten there as a phone is. The watch is the deck of one
+computer at a time: paired with another, or again with the same one, it tells the one before
+to forget it (`POST /v1/unpair`), over the default network or Bluetooth straight to it, when
+that one answers.
 
 ## The network test
 
